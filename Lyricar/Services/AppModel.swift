@@ -44,6 +44,8 @@ final class AppModel {
 
     /// The selected style. Shared through the App Group so the widget extension and
     /// Live Activity read the same value; observers re-render CarPlay.
+    /// The style sheet lives here, not in a view: the root view is rebuilt on every style change.
+    var showStylePicker = false
     var theme: LyricTheme = .current {
         didSet {
             guard theme != oldValue else { return }
@@ -192,6 +194,7 @@ final class AppModel {
             theme = forced
             LyricTheme.current = forced
         }
+        if arguments.contains("-LyricarStylePicker") { showStylePicker = true }
         LoopbackSelfTest.runIfRequested()
         StyleGallery.runIfRequested()
         if arguments.contains("-LyricarKeepAliveStress") { keepAlive.stress(cycles: 200) }

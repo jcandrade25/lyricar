@@ -14,6 +14,18 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     case luxe
     case neon
     case daylight
+    /// The cover, blurred into the whole screen. From the web karaoke page.
+    case aurora
+    /// A karaoke bar: two lines, the sung part filling in neon.
+    case stage
+    /// The classic orange cockpit.
+    case amber
+    /// Warm paper, editorial serif.
+    case paper
+    /// Expanded type on a dusk gradient.
+    case sunset
+    /// Ice teal with a soft glow.
+    case glacier
 
     var id: String { rawValue }
 
@@ -27,6 +39,12 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .luxe: return "Luxe"
         case .neon: return "Neon"
         case .daylight: return "Daylight"
+        case .aurora: return "Aurora"
+        case .stage: return "Stage"
+        case .amber: return "Amber"
+        case .paper: return "Paper"
+        case .sunset: return "Sunset"
+        case .glacier: return "Glacier"
         }
     }
 
@@ -40,6 +58,12 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .luxe: return "Champagne serif"
         case .neon: return "Synthwave glow"
         case .daylight: return "Readable in sun"
+        case .aurora: return "Cover glow, big lines"
+        case .stage: return "Karaoke bar, neon fill"
+        case .amber: return "Classic orange cockpit"
+        case .paper: return "Serif on warm paper"
+        case .sunset: return "Expanded type at dusk"
+        case .glacier: return "Ice teal, soft glow"
         }
     }
 
@@ -57,6 +81,12 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .luxe: return LinearGradient(colors: [Color(hex: 0x1C1712), Color(hex: 0x0D0A08)], startPoint: .top, endPoint: .bottom)
         case .neon: return LinearGradient(colors: [Color(hex: 0x2A0845), Color(hex: 0x0B0118)], startPoint: .topLeading, endPoint: .bottomTrailing)
         case .daylight: return Self.flat(0xF7F7F4)
+        case .aurora: return LinearGradient(colors: [Color(hex: 0x2A1B5E), Color(hex: 0x120A2E), Color(hex: 0x07040F)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .stage: return LinearGradient(colors: [Color(hex: 0x1A0630), Color(hex: 0x050208)], startPoint: .top, endPoint: .bottom)
+        case .amber: return LinearGradient(colors: [Color(hex: 0x150B03), Color(hex: 0x040201)], startPoint: .top, endPoint: .bottom)
+        case .paper: return LinearGradient(colors: [Color(hex: 0xF5EFE3), Color(hex: 0xE9E1D1)], startPoint: .top, endPoint: .bottom)
+        case .sunset: return LinearGradient(colors: [Color(hex: 0xFF8A5B), Color(hex: 0xC2356F), Color(hex: 0x3B1459)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .glacier: return LinearGradient(colors: [Color(hex: 0x0C3340), Color(hex: 0x04141B)], startPoint: .top, endPoint: .bottom)
         }
     }
 
@@ -71,12 +101,23 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .luxe: return Color(hex: 0x15110D)
         case .neon: return Color(hex: 0x16032A)
         case .daylight: return Color(hex: 0xF7F7F4)
+        case .aurora: return Color(hex: 0x120A2E)
+        case .stage: return Color(hex: 0x0A0310)
+        case .amber: return Color(hex: 0x080401)
+        case .paper: return Color(hex: 0xF1EADC)
+        case .sunset: return Color(hex: 0x8A2A5E)
+        case .glacier: return Color(hex: 0x061C24)
         }
     }
 
-    var isLight: Bool { self == .daylight || self == .panoramic }
-    var ink: Color { isLight ? Color(hex: 0x15171A) : .white }
-    var dim: Color { ink.opacity(isLight ? 0.45 : 0.38) }
+    var isLight: Bool { self == .daylight || self == .panoramic || self == .paper }
+    var ink: Color {
+        switch self {
+        case .paper: return Color(hex: 0x1F1A14)
+        default: return isLight ? Color(hex: 0x15171A) : .white
+        }
+    }
+    var dim: Color { ink.opacity(isLight ? 0.45 : (self == .sunset ? 0.55 : 0.38)) }
     var faint: Color { ink.opacity(0.16) }
     var raised: Color { isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.07) }
 
@@ -90,6 +131,12 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .luxe: return Color(hex: 0xD8B878)
         case .neon: return Color(hex: 0xFF4FD8)
         case .daylight: return Color(hex: 0x0A5CFF)
+        case .aurora: return Color(hex: 0xF2EEFF)
+        case .stage: return Color(hex: 0x39FF9C)
+        case .amber: return Color(hex: 0xFF8A1F)
+        case .paper: return Color(hex: 0xB5400E)
+        case .sunset: return Color(hex: 0xFFE2A0)
+        case .glacier: return Color(hex: 0x5EEAD4)
         }
     }
 
@@ -100,23 +147,45 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .motorsport: return [Color(hex: 0x008AC9), Color(hex: 0x2B115A), Color(hex: 0xF11A22)]
         case .panoramic: return [Color(hex: 0x37D5E8), Color(hex: 0x0A6FD8)]
         case .neon: return [Color(hex: 0x00E5FF), Color(hex: 0xFF4FD8)]
+        case .aurora: return [Color(hex: 0xA78BFA), Color(hex: 0xF0ABFC)]
+        case .stage: return [Color(hex: 0x39FF9C), Color(hex: 0x00D1FF)]
+        case .sunset: return [Color(hex: 0xFFE2A0), Color(hex: 0xFF8A5B)]
         default: return [accent]
         }
     }
 
     var progressStyle: ProgressStyle {
         switch self {
-        case .midnight, .daylight: return .bar
+        case .midnight, .daylight, .aurora, .sunset: return .bar
         case .motorsport: return .stripe
         case .nightDrive: return .glow
         case .panoramic: return .stripe
         case .sport: return .redline
-        case .luxe: return .hairline
-        case .neon: return .glow
+        case .luxe, .amber, .paper: return .hairline
+        case .neon, .stage, .glacier: return .glow
         }
     }
 
-    var uppercaseLabels: Bool { self == .motorsport || self == .sport || self == .nightDrive }
+    var uppercaseLabels: Bool { self == .motorsport || self == .sport || self == .nightDrive || self == .amber }
+
+    // MARK: Karaoke look
+
+    /// Whether the phone draws the playing cover, blurred, behind everything.
+    var usesCoverBackdrop: Bool { self == .aurora }
+
+    enum PhoneLayout { case scroll, stage }
+    /// Scroll keeps the whole lyric sheet; stage shows only the line being sung and the next one.
+    var phoneLayout: PhoneLayout { self == .stage ? .stage : .scroll }
+
+    /// Color of the part of the current line that has been sung. Most styles just brighten to ink.
+    var sung: Color {
+        switch self {
+        case .stage, .amber, .glacier: return accent
+        default: return ink
+        }
+    }
+    /// Color of the part of the current line that is still to come.
+    var unsung: Color { ink.opacity(isLight ? 0.38 : (self == .sunset ? 0.5 : 0.34)) }
 
     // MARK: Type
 
@@ -136,6 +205,18 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
             return .system(size: size, weight: .semibold, design: .serif)
         case .neon:
             return .system(size: size * 0.92, weight: .bold, design: .monospaced)
+        case .aurora:
+            return .system(size: size * 1.02, weight: .heavy)
+        case .stage:
+            return .system(size: size, weight: .black, design: .rounded)
+        case .amber:
+            return .custom("BarlowCondensed-SemiBold", size: size * 1.18)
+        case .paper:
+            return .system(size: size, weight: .bold, design: .serif).italic()
+        case .sunset:
+            return .system(size: size * 0.94, weight: .black).width(.expanded)
+        case .glacier:
+            return .custom("Barlow-SemiBold", size: size * 1.05)
         }
     }
 
@@ -146,6 +227,10 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         case .sport: return .system(size: size, weight: .bold).width(.condensed)
         case .luxe: return .system(size: size, weight: .medium, design: .serif)
         case .neon: return .system(size: size, weight: .semibold, design: .monospaced)
+        case .amber: return .custom("BarlowCondensed-SemiBold", size: size * 1.1)
+        case .glacier: return .custom("Barlow-Medium", size: size)
+        case .paper: return .system(size: size, weight: .medium, design: .serif).italic()
+        case .sunset: return .system(size: size * 0.8, weight: .bold).width(.expanded)
         default: return .system(size: size, weight: .semibold, design: .rounded)
         }
     }
@@ -155,6 +240,9 @@ enum LyricTheme: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .neon: return accent.opacity(0.85)
         case .nightDrive: return accent.opacity(0.55)
+        case .stage: return accent.opacity(0.7)
+        case .amber: return accent.opacity(0.4)
+        case .glacier: return accent.opacity(0.4)
         default: return .clear
         }
     }
@@ -198,6 +286,12 @@ extension LyricTheme: AppEnum {
         .luxe: "Luxe",
         .neon: "Neon",
         .daylight: "Daylight",
+        .aurora: "Aurora",
+        .stage: "Stage",
+        .amber: "Amber",
+        .paper: "Paper",
+        .sunset: "Sunset",
+        .glacier: "Glacier",
     ]
 }
 
@@ -398,7 +492,7 @@ struct StripeMark: View {
             .padding(.horizontal, height * 0.28)
             .padding(.vertical, height * 0.16)
             .background(Color(white: 0.94), in: .rect(cornerRadius: height * 0.18))
-        case .panoramic, .neon:
+        case .panoramic, .neon, .aurora, .stage, .sunset:
             Capsule()
                 .fill(LinearGradient(colors: theme.stripe, startPoint: .leading, endPoint: .trailing))
                 .frame(width: height * 1.9, height: height * 0.28)
@@ -407,5 +501,5 @@ struct StripeMark: View {
         }
     }
 
-    static func has(_ theme: LyricTheme) -> Bool { theme == .motorsport || theme == .panoramic || theme == .neon }
+    static func has(_ theme: LyricTheme) -> Bool { [.motorsport, .panoramic, .neon, .aurora, .stage, .sunset].contains(theme) }
 }

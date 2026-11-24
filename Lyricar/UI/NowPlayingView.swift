@@ -67,6 +67,7 @@ struct NowPlayingView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                Button("Browse styles", systemImage: "square.grid.2x2") { model.showStylePicker = true }
                 Button("Resync", systemImage: "arrow.triangle.2.circlepath") { engine.refreshNow() }
                 Section("Lyrics timing\(engine.offsetMs == 0 ? "" : String(format: " (%+.2f s)", Double(engine.offsetMs) / 1000))") {
                     Button("Lyrics are late", systemImage: "forward") { engine.nudge(byMs: 250) }
@@ -99,7 +100,7 @@ struct NowPlayingView: View {
         } else if let document = engine.document, !document.lines.isEmpty {
             switch mode {
             case .karaoke:
-                KaraokeView(document: document, currentIndex: engine.currentIndex,
+                KaraokeView(engine: engine, document: document, currentIndex: engine.currentIndex,
                             onTapLine: engine.canControl ? { engine.seek(toLine: $0) } : nil)
             case .focus: FocusView(engine: engine)
             case .verse: VerseView(engine: engine)

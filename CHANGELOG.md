@@ -25,6 +25,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Six new styles: Aurora (the playing cover blurred behind the lyrics), Stage (a
+  karaoke bar with the sung part filling in neon), Amber, Paper, Sunset and
+  Glacier. There are now fourteen, on the phone, widgets, the Live Activity and
+  CarPlay.
+- The line being sung now fills in as the voice moves through it, in Karaoke
+  and Focus, in every style. LRC only times whole lines, so the fill is paced
+  by the line length and finishes at the next line.
+- A style browser: "Browse styles" in the menu opens a sheet of live cards and
+  applies a style as you tap it, without closing.
+
+### Fixed
+
+- The status bar was white on the light styles (Daylight, Panoramic, Paper);
+  it now follows the style.
+
 ### Changed
 
 - When only the Lock Screen Live Activity shows lyrics, or the app is in the

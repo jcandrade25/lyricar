@@ -43,6 +43,7 @@ them):
   gets published. `-LyricarDemoStart <seconds>` sets where the song starts.
 - `-LyricarTheme <raw value>` forces a style; the raw values are the `LyricTheme` cases in
   `Shared/LyricTheme.swift`.
+- `-LyricarStylePicker` opens the style sheet at launch.
 - `-LyricarLiveActivity` starts the Live Activity at launch, `-LyricarRenderGallery` renders
   every style and widget size to `Documents/gallery`.
 
@@ -59,7 +60,7 @@ Lyricar/Services          AppModel (the one engine), Spotify PKCE sign-in and lo
 Lyricar/UI                SwiftUI phone screens: connect, now playing, Karaoke, Focus, Verse
 Lyricar/CarPlay           CarPlay scene and its four templates: Karaoke, Focus, Stage, Track
 LyricarWidgets            widget extension: the widgets and the Live Activity
-Shared                    compiled into app and extension: LyricTheme (the eight styles),
+Shared                    compiled into app and extension: LyricTheme (the fourteen styles),
                           widget and activity views, playback intents, Barlow fonts
 Packages/LyricsKit        engine, playback clock, Spotify and LRCLIB clients, LRC parser,
                           widget snapshot, demo song; unit tests (Swift Testing)
@@ -84,7 +85,7 @@ landing                   static site for lyricar.adatepe.dev
   a fresh one after the last. Widget buttons are `AudioPlaybackIntent`s, so iOS runs them in the
   app even when it is terminated.
 - **Styles live in `Shared/LyricTheme.swift`.** A change to a style must hold on every surface:
-  run `-LyricarRenderGallery` and look at all eight sheets before committing.
+  run `-LyricarRenderGallery` and look at all fourteen sheets before committing.
 - **No third-party lyrics in the source.** Lyrics are fetched from LRCLIB at runtime. Every
   lyric line in the repository was written for this project: the widget placeholder
   (`LyricsSnapshot.placeholder`), the demo song (`DemoSong`, wrapped in `#if DEBUG`) and the

@@ -65,7 +65,7 @@ No Spotify developer app yet? Run the Simulator with the `-LyricarDemo` launch a
 | Widgets | Lyric Line, Up Next, Remote (previous, play/pause, next), Verse, Gauge, in Home Screen and Lock Screen sizes | No app wake-ups: the widget gets the whole timed sheet and schedules one timeline entry per line |
 | CarPlay | Karaoke (list windowed around the current line), Focus (current line, next as detail), Stage (style picker), Track (song, source, resync, controls) | Same engine, pushed on every line change |
 
-Also: tap any line to jump the song there, previous/play/next everywhere, a per-track "lyrics are late / early" nudge in 0.25 s steps, and eight styles chosen app-wide or per widget.
+Also: tap any line to jump the song there, previous/play/next everywhere, a per-track "lyrics are late / early" nudge in 0.25 s steps, and fourteen styles chosen app-wide or per widget.
 
 ## Quick start
 
@@ -128,6 +128,12 @@ Reading lyrics while driving is a distraction. The CarPlay views are built to be
 | Luxe | Warm black, champagne accent, serif |
 | Neon | Synthwave purple, monospaced, glow |
 | Daylight | Light background for sun glare |
+| Aurora | The playing cover, blurred over the whole screen, big heavy lines |
+| Stage | A karaoke bar: only the line being sung and the next, the sung part filling in neon |
+| Amber | Classic orange cockpit, Barlow Condensed |
+| Paper | Warm paper with italic serif and a rust accent |
+| Sunset | Expanded black type on a coral to violet dusk gradient |
+| Glacier | Ice teal with a soft glow, Barlow SemiBold |
 
 Every style and widget size is rendered for review by the `-LyricarRenderGallery` launch argument (with `-LyricarDemo -LyricarDemoSong`, as here); the results are in [`docs/screens/styles`](docs/screens/styles). Fonts are Barlow and Barlow Condensed under the SIL Open Font License (`Shared/Fonts`).
 

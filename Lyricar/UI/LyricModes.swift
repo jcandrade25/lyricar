@@ -3,12 +3,21 @@ import SwiftUI
 
 /// Full lyric sheet that keeps the current line in the upper third.
 struct KaraokeView: View {
+    let engine: LyricsEngine
     let document: LyricsDocument
     let currentIndex: Int?
     /// Tapping a line jumps the song there (synced lyrics, playback control available).
     var onTapLine: ((LyricLine) -> Void)?
 
     var body: some View {
+        if Theme.style.phoneLayout == .stage, document.syncType == .lineSynced {
+            StageLines(engine: engine)
+        } else {
+            sheet
+        }
+    }
+
+    private var sheet: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
@@ -18,9 +27,7 @@ struct KaraokeView: View {
                             .foregroundStyle(Theme.accent)
                     }
                     ForEach(document.lines) { line in
-                        Text(line.displayText)
-                            .font(Theme.lyric(30))
-                            .foregroundStyle(color(for: line))
+                        lineView(line)
                             .scaleEffect(line.id == currentIndex ? 1 : 0.96, anchor: .leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect)
@@ -46,10 +53,59 @@ struct KaraokeView: View {
         }
     }
 
+    /// The line being sung fills in as it goes; every other line is a plain dimmed one.
+    @ViewBuilder
+    private func lineView(_ line: LyricLine) -> some View {
+        if document.syncType == .lineSynced, line.id == currentIndex {
+            SweepLine(engine: engine, line: line, size: 30)
+        } else {
+            Text(line.displayText)
+                .font(Theme.lyric(30))
+                .foregroundStyle(color(for: line))
+        }
+    }
+
     private func color(for line: LyricLine) -> Color {
         guard document.syncType == .lineSynced, let currentIndex else { return Theme.ink.opacity(0.8) }
         if line.id == currentIndex { return Theme.ink }
         return line.id < currentIndex ? Theme.faint : Theme.dim
+    }
+}
+
+/// The stage style's karaoke bar: the line being sung, centered and filling in, with the next
+/// one waiting under it. Lines rise in from below, like Focus.
+struct StageLines: View {
+    let engine: LyricsEngine
+
+    var body: some View {
+        VStack(spacing: 26) {
+            Spacer()
+            Group {
+                if let line = engine.currentLine {
+                    SweepLine(engine: engine, line: line, size: 40, alignment: .center, minimumScale: 0.5)
+                } else {
+                    Text("\u{266A}").font(Theme.lyric(40)).foregroundStyle(Theme.dim)
+                }
+            }
+            .shadow(color: Theme.style.glow, radius: 10)
+            .id("now-\(engine.currentIndex ?? -1)")
+            .transition(.asymmetric(
+                insertion: .offset(y: 40).combined(with: .opacity),
+                removal: .offset(y: -40).combined(with: .opacity)
+            ))
+            if let next = engine.nextLine {
+                Text(next.displayText)
+                    .font(Theme.lyric(22))
+                    .foregroundStyle(Theme.dim)
+                    .multilineTextAlignment(.center)
+                    .id("next-\(next.id)")
+                    .transition(.opacity)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .animation(Theme.settle, value: engine.currentIndex)
     }
 }
 
@@ -63,10 +119,13 @@ struct FocusView: View {
             if engine.document?.syncType == .unsynced {
                 StatusLine(status: .ready, override: "Not synced. Switch to Karaoke to read along.")
             } else {
-                Text(engine.currentLine?.displayText ?? "\u{266A}")
-                    .font(Theme.lyric(44))
-                    .foregroundStyle(Theme.ink)
-                    .minimumScaleFactor(0.5)
+                Group {
+                    if let line = engine.currentLine {
+                        SweepLine(engine: engine, line: line, size: 44, minimumScale: 0.5)
+                    } else {
+                        Text("\u{266A}").font(Theme.lyric(44)).foregroundStyle(Theme.ink)
+                    }
+                }
                     .id("now-\(engine.currentIndex ?? -1)")
                     .transition(.asymmetric(
                         insertion: .offset(y: 40).combined(with: .opacity),
