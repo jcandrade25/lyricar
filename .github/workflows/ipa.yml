@@ -1,0 +1,95 @@
+# Unsigned device IPA for a sideloading tool to sign (iLoader, run by hand).
+#
+# One manual job on the macos-26 runner: it builds Lyricar in Release for
+# iphoneos with code signing off, packs Payload/Lyricar.app into Lyricar.ipa,
+# checks it with scripts/check_ipa.py and uploads it as the Lyricar-ipa
+# artifact, kept for three days.
+#
+# iLoader appends the team ID to every bundle ID and signs the app and the
+# widget extension with the App Group group.<bundle ID>.<team ID>, so the
+# build writes that name into LYRICAR_APP_GROUP; with any other name the
+# widgets and the Live Activity stay empty.
+#
+# Repository secrets:
+#   APPLE_TEAM_ID      required: the team ID iLoader signs with
+#   SPOTIFY_CLIENT_ID  the app builds without it but cannot sign in to Spotify
+#
+# Actions are pinned to full commit SHAs, as in ci.yml.
+name: ipa
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: Unsigned device IPA
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      LYRICAR_BUNDLE_PREFIX: io.github.${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: IPA check tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Local configuration for a sideloaded build
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+        run: |
+          : "${APPLE_TEAM_ID:?Set the APPLE_TEAM_ID repository secret}"
+          . scripts/config.sh
+          lyricar_set LYRICAR_BUNDLE_PREFIX "$LYRICAR_BUNDLE_PREFIX"
+          lyricar_set SPOTIFY_CLIENT_ID "$SPOTIFY_CLIENT_ID"
+          lyricar_set LYRICAR_APP_GROUP 'group.$(LYRICAR_BUNDLE_PREFIX).lyricar.'"$APPLE_TEAM_ID"
+          if [ -z "$SPOTIFY_CLIENT_ID" ]; then
+            echo "::warning::SPOTIFY_CLIENT_ID is not set: the app builds but cannot sign in to Spotify"
+          fi
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build for devices without code signing
+        run: |
+          xcodebuild \
+            -project Lyricar.xcodeproj \
+            -scheme Lyricar \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Pack the IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/Lyricar.app out/Payload/
+          cd out && zip -qry Lyricar.ipa Payload
+
+      - name: Check the IPA
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+        run: |
+          set -- out/Lyricar.ipa --bundle-prefix "$LYRICAR_BUNDLE_PREFIX" --team-id "$APPLE_TEAM_ID"
+          if [ -n "$SPOTIFY_CLIENT_ID" ]; then
+            set -- "$@" --require-client-id
+          fi
+          python3 scripts/check_ipa.py "$@"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Lyricar-ipa
+          path: out/Lyricar.ipa
+          retention-days: 3
+          if-no-files-found: error
