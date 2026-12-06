@@ -12,3 +12,6 @@ SPOTIFY_CLIENT_ID =
 
 // Uncomment once Apple granted the CarPlay audio entitlement to your team.
 // LYRICAR_DEVICE_ENTITLEMENTS = Lyricar/Lyricar.entitlements
+
+// Sideloading with iLoader, which renames the App Group to group.<bundle ID>.<team ID>: name it the same.
+// LYRICAR_APP_GROUP = group.$(LYRICAR_BUNDLE_PREFIX).lyricar.YOURTEAMID

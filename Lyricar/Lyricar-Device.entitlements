@@ -8,7 +8,7 @@
 	     in Config/Local.xcconfig (scripts/switch-to-paid-team.sh carplay option does it). -->
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.$(LYRICAR_BUNDLE_PREFIX).lyricar</string>
+		<string>$(LYRICAR_APP_GROUP)</string>
 	</array>
 </dict>
 </plist>

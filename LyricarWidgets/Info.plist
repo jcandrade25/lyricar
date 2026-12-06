@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LyricarAppGroup</key>
-	<string>group.$(LYRICAR_BUNDLE_PREFIX).lyricar</string>
+	<string>$(LYRICAR_APP_GROUP)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

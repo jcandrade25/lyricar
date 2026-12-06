@@ -36,7 +36,7 @@
 		<string>spotify</string>
 	</array>
 	<key>LyricarAppGroup</key>
-	<string>group.$(LYRICAR_BUNDLE_PREFIX).lyricar</string>
+	<string>$(LYRICAR_APP_GROUP)</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>SpotifyClientID</key>

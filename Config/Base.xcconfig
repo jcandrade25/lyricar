@@ -2,8 +2,13 @@
 // (scripts/setup.sh writes it; Config/Local.xcconfig.example shows every setting).
 
 // Reverse-DNS prefix for every identifier: the app is $(LYRICAR_BUNDLE_PREFIX).lyricar,
-// the widget extension .lyricar.widgets, the App Group group.$(LYRICAR_BUNDLE_PREFIX).lyricar.
+// the widget extension .lyricar.widgets, the App Group LYRICAR_APP_GROUP (below).
 LYRICAR_BUNDLE_PREFIX = com.example
+
+// App Group shared by the app and the widget extension. iLoader signs a sideloaded app with an
+// App Group of its own, group.<bundle ID>.<team ID>; a sideloaded build sets that name in
+// Config/Local.xcconfig, so the app and the widget read the group they are entitled to.
+LYRICAR_APP_GROUP = group.$(LYRICAR_BUNDLE_PREFIX).lyricar
 
 // Apple developer team ID. Empty is enough for Simulator builds.
 DEVELOPMENT_TEAM =

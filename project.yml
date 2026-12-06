@@ -35,7 +35,7 @@ targets:
       properties:
         com.apple.developer.carplay-audio: true
         com.apple.security.application-groups:
-          - group.$(LYRICAR_BUNDLE_PREFIX).lyricar
+          - $(LYRICAR_APP_GROUP)
     info:
       path: Lyricar/Info.plist
       properties:
@@ -46,7 +46,7 @@ targets:
         LSApplicationQueriesSchemes: [spotify]
         UIAppFonts: [BarlowCondensed-ExtraBoldItalic.ttf, BarlowCondensed-BoldItalic.ttf, BarlowCondensed-SemiBold.ttf, Barlow-Light.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf, Barlow-SemiBold.ttf]
         SpotifyClientID: $(SPOTIFY_CLIENT_ID)
-        LyricarAppGroup: group.$(LYRICAR_BUNDLE_PREFIX).lyricar
+        LyricarAppGroup: $(LYRICAR_APP_GROUP)
         CFBundleURLTypes:
           - CFBundleURLName: $(LYRICAR_BUNDLE_PREFIX).lyricar.spotify
             CFBundleURLSchemes: [lyricar]
@@ -78,13 +78,13 @@ targets:
       path: LyricarWidgets/LyricarWidgets.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.$(LYRICAR_BUNDLE_PREFIX).lyricar
+          - $(LYRICAR_APP_GROUP)
     info:
       path: LyricarWidgets/Info.plist
       properties:
         CFBundleDisplayName: Lyricar
         UIAppFonts: [BarlowCondensed-ExtraBoldItalic.ttf, BarlowCondensed-BoldItalic.ttf, BarlowCondensed-SemiBold.ttf, Barlow-Light.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf, Barlow-SemiBold.ttf]
-        LyricarAppGroup: group.$(LYRICAR_BUNDLE_PREFIX).lyricar
+        LyricarAppGroup: $(LYRICAR_APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
