@@ -184,8 +184,10 @@ final class AppModel {
         // The saved button, or an activity that survived the last process (a build from before
         // the button was saved).
         liveActivityOn = UserDefaults.standard.bool(forKey: Self.liveActivityKey) || liveActivity.isEnabled
-        // Observers do not fire inside init: save the choice and re-attach the activity here. With
-        // none left, the first push in the foreground requests a new one.
+        // Under @Observable the assignment above already ran the didSet (self is fully initialized
+        // by then, so it goes through the generated setter). Do not depend on that: save the choice
+        // and re-attach the activity here too; setEnabled ignores a repeat. With no activity left,
+        // the first push in the foreground requests a new one.
         if liveActivityOn {
             UserDefaults.standard.set(true, forKey: Self.liveActivityKey)
             liveActivity.setEnabled(true)

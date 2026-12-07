@@ -40,12 +40,17 @@ final class LiveActivityController {
 
     var areActivitiesAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
+    /// Safe to call again with the same value. A launch with the button saved turns it on twice
+    /// (AppModel's didSet runs inside its @Observable init, then the explicit call there), and a
+    /// second engine observer sent every update twice, a few milliseconds apart.
     func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
         if enabled {
-            observer = engine.observe { [weak self] change in
-                guard change != .status else { return }
-                self?.push()
+            if observer == nil {
+                observer = engine.observe { [weak self] change in
+                    guard change != .status else { return }
+                    self?.push()
+                }
             }
             push()
         } else {
