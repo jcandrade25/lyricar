@@ -185,6 +185,7 @@ iOS suspends a backgrounded app within seconds, which would freeze the Live Acti
 
 - The keep-alive starts while the app is in front, so it is already playing when the screen locks. It stays on while music plays and for 30 minutes after a pause, checked once a minute, so it does not drain the battery.
 - It restarts after an audio route change (CarPlay, Bluetooth), an interruption (call, Siri, alarm) and a media services reset. A 10 s watchdog catches silent stops and retries failed starts.
+- Staying alive is not enough for the Live Activity: iOS refuses its updates from a process that is "only playing background media" (liveactivitiesd, iOS 27). While the Live Activity is on and music plays, Lyricar also keeps a low-accuracy location session open, so the process is not only playing media and the updates go through. It asks for location permission once ("While Using the App"), never reads the position, and stops 30 minutes after the music.
 - The Live Activity notices when iOS ends it (8 hour limit) or it is swiped away, and is requested again the next time the app is in front.
 - In the background, the tick sleeps until the next line instead of running at 10 Hz.
 
@@ -194,6 +195,12 @@ App Review rejects silent-audio keep-alives. A store build would need ActivityKi
 ./scripts/install-device.sh     # build, install, launch
 # play music, open Lyricar, lock the phone, wait a few minutes, unlock
 ./scripts/pull-diagnostics.sh   # poll gaps while locked, plus every keep-alive event
+```
+
+Whether iOS accepted the Live Activity updates shows only in the system log. Capture it while the phone is locked and music plays (Console on a Mac, or `pymobiledevice3 syslog live -o capture.txt` anywhere), then count iOS's answers:
+
+```sh
+python3 scripts/check_liveactivity_log.py capture.txt   # fails on any refused update
 ```
 
 ## Tests

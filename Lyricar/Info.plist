@@ -37,6 +37,8 @@
 	</array>
 	<key>LyricarAppGroup</key>
 	<string>$(LYRICAR_APP_GROUP)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Lyricar keeps a low-accuracy location session open while music plays, so iOS lets it update the lyrics on the Lock Screen and in CarPlay. Your location is never stored or sent.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>SpotifyClientID</key>
@@ -73,6 +75,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>location</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

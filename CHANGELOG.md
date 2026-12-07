@@ -39,6 +39,13 @@ and this project adheres to
 
 ### Fixed
 
+- The Live Activity on the Lock Screen, in the Dynamic Island and on the
+  CarPlay dashboard kept the line it showed when the app left the screen. iOS
+  refuses Live Activity updates from an app that is only playing background
+  audio, which is all the silent keep-alive is. While music plays, Lyricar now
+  also keeps a low-accuracy location session open, so the updates go through.
+  It asks for location permission once ("While Using the App" is enough) and
+  never reads or sends the position.
 - The status bar was white on the light styles (Daylight, Panoramic, Paper);
   it now follows the style.
 

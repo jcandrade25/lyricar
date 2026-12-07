@@ -1,0 +1,151 @@
+import CoreLocation
+import UIKit
+import os
+
+/// A second background reason next to the silent-audio keep-alive, so iOS accepts Live
+/// Activity updates from the background.
+///
+/// liveactivitiesd refuses every update from a process that is "only playing background
+/// media" (seen on iOS 27.2.1, 6 Dec 2026: 67 of 67 background updates refused while the
+/// phone was locked, every foreground one accepted). The keep-alive is exactly that, so the
+/// Live Activity froze on the Lock Screen and the CarPlay dashboard while the engine kept
+/// polling. A low-accuracy location session running at the same time means the process is
+/// no longer only playing media, the way navigation and workout apps update theirs.
+/// The positions are never read, stored or sent.
+///
+/// iOS only starts a When In Use location session from the foreground, the same rule as
+/// requesting a Live Activity, so a start asked for in the background waits for the next
+/// time the app is in front.
+@MainActor
+final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var backgroundSession: CLBackgroundActivitySession?
+    private(set) var isRunning = false
+    private var wanted = false
+    /// One line per waiting reason per start, not one per liveness check.
+    private var lastWaitReport: String?
+    private var sawFirstFix = false
+    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lyricar", category: "location")
+
+    /// One line per state change, for the on-device diagnostics log.
+    var onEvent: ((String) -> Void)?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        // Cell and Wi-Fi positioning is enough to count as a location session and costs
+        // almost no battery; the position itself is never used.
+        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        manager.distanceFilter = kCLDistanceFilterNone
+        manager.activityType = .automotiveNavigation
+        // A paused session is no reason at all: iOS would refuse the updates again at a red light.
+        manager.pausesLocationUpdatesAutomatically = false
+    }
+
+    var status: String {
+        "location=\(isRunning) auth=\(Self.describe(manager.authorizationStatus))"
+    }
+
+    func start() {
+        wanted = true
+        guard !isRunning else { return }
+        let inFront = UIApplication.shared.applicationState != .background
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            guard inFront else { return wait("LOCATION permission request waits for the foreground") }
+            report("LOCATION asking for permission")
+            manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            guard inFront else { return wait("LOCATION start waits for the foreground") }
+            begin()
+        default:
+            wait("LOCATION not allowed auth=\(Self.describe(manager.authorizationStatus)), Live Activity updates stop in the background")
+        }
+    }
+
+    func stop() {
+        wanted = false
+        lastWaitReport = nil
+        guard isRunning else { return }
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
+        backgroundSession?.invalidate()
+        backgroundSession = nil
+        isRunning = false
+        report("LOCATION stopped")
+    }
+
+    private func begin() {
+        guard wanted, !isRunning else { return }
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        // Keeps a When In Use session alive after the app leaves the foreground.
+        backgroundSession = CLBackgroundActivitySession()
+        manager.startUpdatingLocation()
+        isRunning = true
+        sawFirstFix = false
+        lastWaitReport = nil
+        report("LOCATION started")
+    }
+
+    private func wait(_ line: String) {
+        guard line != lastWaitReport else { return }
+        lastWaitReport = line
+        report(line)
+    }
+
+    // MARK: CLLocationManagerDelegate (called on the main thread, where the manager was made)
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        MainActor.assumeIsolated {
+            report("LOCATION permission auth=\(Self.describe(status))")
+            switch status {
+            case .authorizedWhenInUse, .authorizedAlways:
+                if wanted { start() }
+            case .denied, .restricted:
+                if isRunning {
+                    // Turned off in Settings while running: iOS has already stopped delivering.
+                    isRunning = false
+                    backgroundSession?.invalidate()
+                    backgroundSession = nil
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        MainActor.assumeIsolated {
+            guard !sawFirstFix else { return }
+            sawFirstFix = true
+            report("LOCATION first fix")
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let code = (error as NSError).code
+        MainActor.assumeIsolated {
+            // kCLErrorLocationUnknown (0) is transient and the session keeps running.
+            guard code != CLError.Code.locationUnknown.rawValue else { return }
+            report("LOCATION error code=\(code)")
+        }
+    }
+
+    private static func describe(_ status: CLAuthorizationStatus) -> String {
+        switch status {
+        case .notDetermined: return "notDetermined"
+        case .restricted: return "restricted"
+        case .denied: return "denied"
+        case .authorizedAlways: return "always"
+        case .authorizedWhenInUse: return "whenInUse"
+        @unknown default: return "unknown(\(status.rawValue))"
+        }
+    }
+
+    private func report(_ line: String) {
+        log.notice("\(line, privacy: .public)")
+        onEvent?(line)
+    }
+}

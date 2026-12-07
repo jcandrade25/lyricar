@@ -30,6 +30,7 @@ xcodebuild -project Lyricar.xcodeproj -scheme Lyricar \
 | `xcodebuild ... build` | the app, the widget extension and CarPlay compile for the Simulator |
 | `xcodebuild test ... -only-testing:LyricarUITests` | CarPlay, widget and widget-button tours with screenshots; needs CarPlay and External Displays on in the Simulator, a German Simulator for `WidgetTourTests`, and `scripts/sign-simulator-build.sh` for the button tests |
 | `scripts/pull-diagnostics.sh` | on a real iPhone: poll gaps while locked and every keep-alive event |
+| `scripts/check_liveactivity_log.py capture.txt` | on a real iPhone: iOS accepted every Live Activity update in a system log captured while locked (none refused as "only playing background media") |
 
 CI (`.github/workflows/ci.yml`) runs the first two on every push and pull request. The UI tours
 and the device diagnostics are manual.
@@ -78,6 +79,10 @@ landing                   static site for lyricar.adatepe.dev
 - **Poll fast only while someone looks.** 1 s while the phone is in front or CarPlay is
   connected (`pollsFast`), 3 s otherwise, and always honor `Retry-After`. 1 s polls behind the
   lock screen earned a 98 minute rate limit on 21 Oct 2026.
+- **Audio alone keeps the process up, not the Live Activity.** iOS refuses Live Activity updates
+  from a process that is "only playing background media": 67 of 67 refused on a locked iOS 27.2.1
+  phone on 6 Dec 2026, while the engine kept polling. `LocationKeepAlive` runs next to the
+  keep-alive so the updates count; check a change here with `scripts/check_liveactivity_log.py`.
 - **The clock moves on precision, not on recency.** A sample only replaces the current estimate
   when it is more precise, or when its uncertainty cannot explain the difference (a seek).
   `SyncPrecisionTests` holds this to 60 ms.

@@ -22,6 +22,7 @@ final class AppModel {
     @ObservationIgnored let liveActivity: LiveActivityController
     @ObservationIgnored let widgets: WidgetBridge
     @ObservationIgnored let keepAlive = BackgroundKeepAlive()
+    @ObservationIgnored let location = LocationKeepAlive()
     @ObservationIgnored private(set) var auth: SpotifyAuth?
 
     private(set) var isConnected = false
@@ -123,6 +124,12 @@ final class AppModel {
         let recentlyActive = lastActiveAt.map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
         let wantsKeepAlive = isConnected && (liveActivityOn || carPlayConnected || (backgroundSync && recentlyActive))
         wantsKeepAlive ? keepAlive.start() : keepAlive.stop()
+        // The keep-alive alone keeps the engine polling, but iOS refuses Live Activity updates
+        // from a process that is only playing background media. A location session next to it
+        // gets them through (LocationKeepAlive). Only while music plays and for the 30 minutes
+        // after it: a Live Activity alone would otherwise hold location on all night.
+        let wantsLocation = wantsKeepAlive && liveActivityOn && recentlyActive
+        wantsLocation ? location.start() : location.stop()
         // Nothing else re-evaluates the 30 minutes while paused; without this check the
         // keep-alive would run until the battery is empty.
         if wantsKeepAlive, livenessCheck == nil {
@@ -158,7 +165,7 @@ final class AppModel {
                     let now = Date()
                     if let last = self.lastLifecycleEvent, last.label == label, now.timeIntervalSince(last.at) < 1 { return }
                     self.lastLifecycleEvent = (label, now)
-                    Diagnostics.record("APP \(label) \(self.keepAlive.status)", keepAlive: self.keepAlive.isRunning)
+                    Diagnostics.record("APP \(label) \(self.keepAlive.status) \(self.location.status)", keepAlive: self.keepAlive.isRunning)
                 }
             }
         }
@@ -179,6 +186,9 @@ final class AppModel {
             Diagnostics.record(summary, keepAlive: self?.keepAlive.isRunning ?? false)
         }
         keepAlive.onEvent = { [weak self] event in
+            Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
+        }
+        location.onEvent = { [weak self] event in
             Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
         }
         observeLifecycle()

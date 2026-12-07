@@ -57,7 +57,10 @@ targets:
               - UISceneConfigurationName: CarPlay
                 UISceneClassName: CPTemplateApplicationScene
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
-        UIBackgroundModes: [audio]
+        # audio: the silent keep-alive. location: without a second reason iOS refuses Live
+        # Activity updates from a process that only plays background media (LocationKeepAlive).
+        UIBackgroundModes: [audio, location]
+        NSLocationWhenInUseUsageDescription: "Lyricar keeps a low-accuracy location session open while music plays, so iOS lets it update the lyrics on the Lock Screen and in CarPlay. Your location is never stored or sent."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(LYRICAR_BUNDLE_PREFIX).lyricar
