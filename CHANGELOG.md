@@ -46,6 +46,12 @@ and this project adheres to
   also keeps a low-accuracy location session open, so the updates go through.
   It asks for location permission once ("While Using the App" is enough) and
   never reads or sends the position.
+- The Live Activity button turned itself off when iOS closed Lyricar while no
+  Live Activity was left (iOS ends one after 8 hours, Lyricar ends it when
+  nothing plays, and you can swipe it away). The next launch showed no lyrics
+  on the Lock Screen, in the Dynamic Island or on the CarPlay dashboard until
+  the button was tapped again. The button is now remembered, and opening
+  Lyricar brings the lyrics back on its own.
 - The status bar was white on the light styles (Daylight, Panoramic, Paper);
   it now follows the style.
 

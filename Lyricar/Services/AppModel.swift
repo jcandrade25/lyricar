@@ -27,12 +27,19 @@ final class AppModel {
 
     private(set) var isConnected = false
     private(set) var connectionNote: String?
+
+    /// The Live Activity button. Saved, because an activity does not outlive everything: iOS
+    /// ends it after 8 hours, it ends when nothing plays, and the user can swipe it away. A
+    /// relaunch after that used to come back with the button off and no lyrics on the Lock
+    /// Screen or the CarPlay dashboard until it was tapped again.
     var liveActivityOn = false {
         didSet {
+            UserDefaults.standard.set(liveActivityOn, forKey: Self.liveActivityKey)
             liveActivity.setEnabled(liveActivityOn)
             updateLiveness()
         }
     }
+    private static let liveActivityKey = "liveActivityOn"
 
     /// Keep polling in the background while music plays, so the Live Activity and
     /// widgets follow pauses, seeks and skips. On by default: sync is the product.
@@ -174,9 +181,15 @@ final class AppModel {
     private init() {
         liveActivity = LiveActivityController(engine: engine)
         widgets = WidgetBridge(engine: engine)
-        liveActivityOn = liveActivity.isEnabled
-        // Observers do not fire inside init; re-attach an activity that survived a relaunch.
-        if liveActivityOn { liveActivity.setEnabled(true) }
+        // The saved button, or an activity that survived the last process (a build from before
+        // the button was saved).
+        liveActivityOn = UserDefaults.standard.bool(forKey: Self.liveActivityKey) || liveActivity.isEnabled
+        // Observers do not fire inside init: save the choice and re-attach the activity here. With
+        // none left, the first push in the foreground requests a new one.
+        if liveActivityOn {
+            UserDefaults.standard.set(true, forKey: Self.liveActivityKey)
+            liveActivity.setEnabled(true)
+        }
 
         engine.observe { [weak self] change in
             if change == .playState || change == .track { self?.updateLiveness() }
