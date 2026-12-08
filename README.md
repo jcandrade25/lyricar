@@ -143,7 +143,7 @@ Every style and widget size is rendered for review by the `-LyricarRenderGallery
 ## How it works
 
 ```
-Spotify Web API  /me/player/currently-playing  (1 s while the phone or CarPlay shows lyrics, 3 s otherwise, honors Retry-After)
+Spotify Web API  /me/player  (1 s while the phone or CarPlay shows lyrics, 3 s otherwise, nothing while asleep, honors Retry-After)
         |
         v
 PlaybackClock    sample pinned to the request midpoint, interpolated locally,
@@ -183,9 +183,10 @@ Widget buttons work even when Lyricar is not running: the command handler is reg
 
 iOS suspends a backgrounded app within seconds, which would freeze the Live Activity, the widgets' next song and CarPlay. Lyricar keeps itself running by playing digital silence with `.mixWithOthers`: Spotify keeps playing and keeps the Now Playing slot, nothing is audible, and Low Power Mode does not suspend background audio.
 
-- The keep-alive starts while the app is in front, so it is already playing when the screen locks. It stays on while music plays and for 30 minutes after a pause, checked once a minute, so it does not drain the battery.
+- The keep-alive starts while the app is in front, so it is already playing when the screen locks. It stays on while Lyricar is in use: the app in front, the phone in a car (the CarPlay screen or the CarPlay audio route), or Spotify playing on this phone. Spotify answers for the whole account, so Lyricar checks the device Spotify names and the phone's own audio: music on a computer does not count, and neither does a Live Activity left on.
+- Ten minutes after the last of those, checked once a minute, Lyricar goes to sleep: no polling, no keep-alive, no location, and the Live Activity ends. Nothing runs until you open the app again, so open it when you start listening (when you get in the car, say): iOS starts a Live Activity or a location session only from the foreground.
 - It restarts after an audio route change (CarPlay, Bluetooth), an interruption (call, Siri, alarm) and a media services reset. A 10 s watchdog catches silent stops and retries failed starts.
-- Staying alive is not enough for the Live Activity: iOS refuses its updates from a process that is "only playing background media" (liveactivitiesd, iOS 27). While the Live Activity is on and music plays, Lyricar also keeps a low-accuracy location session open, so the process is not only playing media and the updates go through. It asks for location permission once ("While Using the App"), never reads the position, and stops 30 minutes after the music.
+- Staying alive is not enough for the Live Activity: iOS refuses its updates from a process that is "only playing background media" (liveactivitiesd, iOS 27). While the Live Activity is on and Lyricar is in use, it also keeps a low-accuracy location session open, so the process is not only playing media and the updates go through. It asks for location permission once ("While Using the App"), never reads the position, and stops when Lyricar goes to sleep. iOS relaunches an app that was closed with a location session running and keeps the session if the app takes it over; Lyricar ends it at launch instead and stays asleep until you open it, so closing the app turns location off.
 - The Live Activity notices when iOS ends it (8 hour limit) or it is swiped away, and is requested again the next time the app is in front.
 - In the background, the tick sleeps until the next line instead of running at 10 Hz.
 

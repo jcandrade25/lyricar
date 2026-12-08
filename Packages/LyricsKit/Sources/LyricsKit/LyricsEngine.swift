@@ -28,6 +28,10 @@ public final class LyricsEngine {
     public private(set) var currentIndex: Int?
     public private(set) var isPlaying = false
     public private(set) var status: Status = .idle
+    /// The type of the device Spotify played on at the last poll, nil when nothing played or
+    /// the answer did not say. Spotify answers for the whole account, so the app uses it to
+    /// tell music on this phone from music on a computer.
+    @ObservationIgnored public private(set) var playbackDeviceType: String?
 
     @ObservationIgnored private var spotify: NowPlayingSource?
     @ObservationIgnored private let lyricsSource: LRCLibClient
@@ -350,6 +354,7 @@ public final class LyricsEngine {
     // MARK: State transitions
 
     func apply(_ now: NowPlaying?) {
+        playbackDeviceType = now?.deviceType
         guard let now else {
             if track != nil || status != .nothingPlaying {
                 track = nil
@@ -370,7 +375,7 @@ public final class LyricsEngine {
         let isNewTrack = track?.id != now.track.id
         let predicted = clock.position(at: now.sample.sampledAt)
         let jumped = clock.ingest(now.sample, rttMs: now.rttMs)
-        onPoll?("poll playing=\(now.sample.isPlaying) progress=\(now.sample.progressMs) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) rtt=\(now.rttMs)")
+        onPoll?("poll playing=\(now.sample.isPlaying) device=\(now.deviceType ?? "-") progress=\(now.sample.progressMs) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) rtt=\(now.rttMs)")
         syncLog.notice("SYNC reported=\(now.sample.progressMs) predicted=\(predicted ?? -1) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) playing=\(now.sample.isPlaying) jumped=\(jumped) newTrack=\(isNewTrack)")
 
         if isNewTrack {

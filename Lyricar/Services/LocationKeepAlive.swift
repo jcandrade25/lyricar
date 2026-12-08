@@ -46,6 +46,14 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
         "location=\(isRunning) auth=\(Self.describe(manager.authorizationStatus))"
     }
 
+    /// Core Location relaunches an app that was closed (by the user or by iOS) while a
+    /// background session ran, and keeps the session, blue indicator included, when the new
+    /// process takes it over. Joining it and invalidating it at once ends it, so closing the
+    /// app turns location off. With no session left, this does nothing.
+    static func endLeftoverSession() {
+        CLBackgroundActivitySession().invalidate()
+    }
+
     func start() {
         wanted = true
         guard !isRunning else { return }

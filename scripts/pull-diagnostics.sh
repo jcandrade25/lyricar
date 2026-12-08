@@ -36,6 +36,6 @@ locked=[(t(b)-t(a)).total_seconds() for a,b in zip(rows,rows[1:]) if "protectedD
 lp=[(t(b)-t(a)).total_seconds() for a,b in zip(rows,rows[1:]) if "lowPower=true" in " ".join(a)]
 print(f"max gap overall: {max(gaps, default=0):.1f}s, while locked: {max(locked, default=0):.1f}s, in Low Power Mode: {max(lp, default=0):.1f}s")
 PY
-echo "keep-alive and lifecycle events (last 25):"
-grep -E "KEEPALIVE|APP " "$OUT" | tail -25
+echo "keep-alive, location, liveness and lifecycle events (last 25):"
+grep -E "KEEPALIVE|LOCATION|LIVENESS|APP " "$OUT" | tail -25
 tail -5 "$OUT"

@@ -151,6 +151,29 @@ import Testing
         #expect(try SpotifyClient.decode(Data(json.utf8), sampledAt: Date()) == nil)
     }
 
+    /// The playback state names the device, so music on a computer can be told apart.
+    @Test func readsTheDeviceSpotifyPlaysOn() throws {
+        let json = """
+        {"device":{"id":"d1","is_active":true,"name":"Phone","type":"Smartphone","volume_percent":100},
+         "progress_ms":42000,"is_playing":true,"currently_playing_type":"track",
+         "item":{"id":"abc","name":"Amber on the Dashboard","duration_ms":243000,
+                 "artists":[{"name":"The Lyricar House Band"}],"album":{"name":"Demo","images":[]}}}
+        """
+        let now = try #require(try SpotifyClient.decode(Data(json.utf8), sampledAt: Date()))
+        #expect(now.deviceType == "Smartphone")
+        #expect(now.sample.progressMs == 42_000)
+    }
+
+    @Test func withoutADeviceTheTypeIsUnknown() throws {
+        let json = """
+        {"progress_ms":42000,"is_playing":true,"currently_playing_type":"track",
+         "item":{"id":"abc","name":"Amber on the Dashboard","duration_ms":243000,
+                 "artists":[{"name":"The Lyricar House Band"}],"album":null}}
+        """
+        let now = try #require(try SpotifyClient.decode(Data(json.utf8), sampledAt: Date()))
+        #expect(now.deviceType == nil)
+    }
+
     @Test func picksSyncedRecordWithinDuration() {
         let records = [
             LRCLibRecord(duration: 300, instrumental: false, plainLyrics: "x", syncedLyrics: "[00:01.00]wrong"),
