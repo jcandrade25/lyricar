@@ -63,16 +63,16 @@ public struct LivenessPolicy: Sendable {
 
     public init() {}
 
-    /// Stay asleep until the app is opened. For a relaunch by Core Location: the user closed
-    /// the app, or iOS did, while a location session ran, and taking that session over is what
-    /// kept location on after the app was closed.
+    /// Stay asleep until the app is opened, on the phone or on the CarPlay screen. For a
+    /// relaunch by Core Location: the user closed the app, or iOS did, while a location session
+    /// ran, and taking that session over is what kept location on after the app was closed.
     public mutating func holdUntilForeground() {
         isHeldUntilForeground = true
     }
 
     /// The decision for these signals at `now`, remembering activity for later calls.
     public mutating func evaluate(_ signals: Signals, at now: Date) -> Decision {
-        if signals.phoneActive { isHeldUntilForeground = false }
+        if signals.phoneActive || signals.carPlayConnected { isHeldUntilForeground = false }
         let inCar = signals.carPlayConnected || signals.carAudioRoute
         if !isHeldUntilForeground, signals.phoneActive || inCar || Self.isPlayingHere(signals) {
             lastActiveAt = now
@@ -100,8 +100,10 @@ public struct LivenessPolicy: Sendable {
     }
 
     /// Spotify Web API device types that are never this phone. Anything else, including a
-    /// type Spotify adds later, defers to the phone's audio.
+    /// type Spotify adds later, defers to the phone's audio. "Automobile" is Spotify built into
+    /// a car; in CarPlay the car's audio route keeps the app awake whatever the type says.
     static let notThisPhone: Set<String> = [
         "computer", "tablet", "speaker", "tv", "avr", "stb", "audiodongle", "gameconsole", "castvideo", "castaudio",
+        "automobile",
     ]
 }

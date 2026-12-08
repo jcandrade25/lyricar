@@ -86,7 +86,8 @@ final class AppModel {
             syncLog.notice("INTENT \(action.rawValue) dropped: not connected")
             return
         }
-        if engine.track == nil { await engine.pollOnce() }
+        // Asleep, the engine's state can be hours old: ask before choosing play or pause.
+        if engine.track == nil || isAwake != true { await engine.pollOnce() }
         let command: PlayerCommand
         switch action {
         case .playPause: command = engine.isPlaying ? .pause : .play
@@ -107,9 +108,13 @@ final class AppModel {
     func setPhoneActive(_ active: Bool) {
         phoneActive = active
         if active {
-            engine.refreshNow()
-            // Only the foreground may start a Live Activity; recreate one the system ended.
-            liveActivity.restoreIfNeeded()
+            // Ask Spotify before requesting a Live Activity: after a sleep the engine's state can
+            // be hours old, and a new activity would show that stale line until the next poll.
+            Task {
+                await engine.pollOnce()
+                // Only the foreground may start a Live Activity; recreate one the system ended.
+                liveActivity.restoreIfNeeded()
+            }
         }
         updateLiveness()
     }

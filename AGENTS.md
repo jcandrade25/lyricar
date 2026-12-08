@@ -88,7 +88,8 @@ landing                   static site for lyricar.adatepe.dev
   own audio agree; Spotify answers for the whole account). Ten minutes after the last of those,
   polling, the keep-alive and location stop and the Live Activity ends. A Live Activity alone and
   music on a computer kept location on for 7 h 21 min on 8 Dec 2026. A relaunch by Core Location
-  ends the leftover session and stays asleep until the app is opened.
+  ends the leftover session and stays asleep until the app is opened, on the phone or on the
+  CarPlay screen. After a sleep the engine's state is stale: poll before acting on it.
 - **The clock moves on precision, not on recency.** A sample only replaces the current estimate
   when it is more precise, or when its uncertainty cannot explain the difference (a seek).
   `SyncPrecisionTests` holds this to 60 ms.

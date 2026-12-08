@@ -27,7 +27,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // A location session left by the last process would keep running after the app was
         // closed: end it before anything starts.
         LocationKeepAlive.endLeftoverSession()
-        if launchOptions?[.location] != nil {
+        // Deprecated in iOS 26 without a replacement for telling such a launch apart; logged so
+        // a device run shows whether iOS still sets it.
+        let forLocation = launchOptions?[.location] != nil
+        Diagnostics.record("APP launch forLocation=\(forLocation)", keepAlive: false)
+        if forLocation {
             // Relaunched in the background only for that session: sleep until opened.
             AppModel.shared.holdUntilForeground()
         }
