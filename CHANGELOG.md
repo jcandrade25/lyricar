@@ -39,6 +39,12 @@ and this project adheres to
 
 ### Fixed
 
+- Lyricar drained the battery. With the Live Activity on, or while Spotify
+  played on another device such as a computer, it kept running in the
+  background with location on all day, and closing it did not stop it. It now
+  works only while it is in use (in front, in the car, or while Spotify plays
+  on this phone) and goes to sleep ten minutes after, ending the Live Activity
+  and location until you open it again. Open Lyricar when you start listening.
 - The Live Activity on the Lock Screen, in the Dynamic Island and on the
   CarPlay dashboard kept the line it showed when the app left the screen. iOS
   refuses Live Activity updates from an app that is only playing background

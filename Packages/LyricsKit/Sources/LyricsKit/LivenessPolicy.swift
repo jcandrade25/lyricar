@@ -3,9 +3,20 @@ import Foundation
 /// Decides how hard Lyricar works, from what the app can see at one moment: who is looking,
 /// whether the phone is in a car, and whether Spotify is playing on this phone.
 ///
+/// The app is in use while it is in front, while the phone is in a car (the CarPlay screen
+/// or the CarPlay audio route) and while Spotify plays on this phone. Ten minutes after the
+/// last of those it goes to sleep: no polling, no keep-alive, no location, and the app ends
+/// the Live Activity. Spotify answers for the whole account, so music on a computer does not
+/// count, and neither does a Live Activity left on: those two kept the keep-alive and the
+/// location session running all day before (7 h 21 min in the background on 8 Dec 2026).
+///
 /// Pure and given the time by the caller, so the rules are unit tested here; `AppModel` only
 /// gathers the signals and applies the decision.
 public struct LivenessPolicy: Sendable {
+    /// How long the app stays awake after it was last in use, so a pause or a stop for fuel
+    /// does not end the Live Activity.
+    public static let sleepAfter: TimeInterval = 10 * 60
+
     /// What the app observes at one moment.
     public struct Signals: Equatable, Sendable {
         /// Signed in to Spotify, or the demo clock.
@@ -52,24 +63,45 @@ public struct LivenessPolicy: Sendable {
 
     public init() {}
 
-    /// Stay asleep until the app is opened.
+    /// Stay asleep until the app is opened. For a relaunch by Core Location: the user closed
+    /// the app, or iOS did, while a location session ran, and taking that session over is what
+    /// kept location on after the app was closed.
     public mutating func holdUntilForeground() {
         isHeldUntilForeground = true
     }
 
     /// The decision for these signals at `now`, remembering activity for later calls.
     public mutating func evaluate(_ signals: Signals, at now: Date) -> Decision {
-        // The rules AppModel applied until 8 Dec 2026; LivenessPolicyTests describe the new ones.
-        if signals.spotifyPlaying || signals.phoneActive { lastActiveAt = now }
-        let recentlyActive = lastActiveAt.map { now.timeIntervalSince($0) < 30 * 60 } ?? false
-        let keepAlive = signals.isConnected
-            && (signals.liveActivityOn || signals.carPlayConnected || (signals.backgroundSync && recentlyActive))
+        if signals.phoneActive { isHeldUntilForeground = false }
+        let inCar = signals.carPlayConnected || signals.carAudioRoute
+        if !isHeldUntilForeground, signals.phoneActive || inCar || Self.isPlayingHere(signals) {
+            lastActiveAt = now
+        }
+        let recentlyActive = lastActiveAt.map { now.timeIntervalSince($0) < Self.sleepAfter } ?? false
+        let awake = signals.isConnected && !isHeldUntilForeground && recentlyActive
+        // In the car the keep-alive runs without either setting: the CarPlay screen and the
+        // dashboard widget follow the song only while the process does.
+        let keepAlive = awake && (signals.liveActivityOn || signals.backgroundSync || inCar)
         return Decision(
-            awake: signals.isConnected,
+            awake: awake,
             keepAlive: keepAlive,
-            location: keepAlive && signals.liveActivityOn && recentlyActive,
-            pollsFast: signals.phoneActive || signals.carPlayConnected,
-            isForeground: signals.phoneActive || signals.carPlayConnected || signals.liveActivityOn
+            location: keepAlive && signals.liveActivityOn,
+            pollsFast: awake && (signals.phoneActive || signals.carPlayConnected),
+            isForeground: awake && (signals.phoneActive || signals.carPlayConnected || signals.liveActivityOn)
         )
     }
+
+    /// Spotify plays on this phone: it says it plays, the phone's own audio agrees, and the
+    /// device it names, if any, can be a phone. A smartphone with a silent phone is another phone.
+    static func isPlayingHere(_ signals: Signals) -> Bool {
+        guard signals.spotifyPlaying, signals.phoneAudioPlaying else { return false }
+        guard let type = signals.spotifyDeviceType?.lowercased() else { return true }
+        return !notThisPhone.contains(type)
+    }
+
+    /// Spotify Web API device types that are never this phone. Anything else, including a
+    /// type Spotify adds later, defers to the phone's audio.
+    static let notThisPhone: Set<String> = [
+        "computer", "tablet", "speaker", "tv", "avr", "stb", "audiodongle", "gameconsole", "castvideo", "castaudio",
+    ]
 }

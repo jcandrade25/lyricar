@@ -354,6 +354,7 @@ public final class LyricsEngine {
     // MARK: State transitions
 
     func apply(_ now: NowPlaying?) {
+        playbackDeviceType = now?.deviceType
         guard let now else {
             if track != nil || status != .nothingPlaying {
                 track = nil
@@ -374,7 +375,7 @@ public final class LyricsEngine {
         let isNewTrack = track?.id != now.track.id
         let predicted = clock.position(at: now.sample.sampledAt)
         let jumped = clock.ingest(now.sample, rttMs: now.rttMs)
-        onPoll?("poll playing=\(now.sample.isPlaying) progress=\(now.sample.progressMs) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) rtt=\(now.rttMs)")
+        onPoll?("poll playing=\(now.sample.isPlaying) device=\(now.deviceType ?? "-") progress=\(now.sample.progressMs) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) rtt=\(now.rttMs)")
         syncLog.notice("SYNC reported=\(now.sample.progressMs) predicted=\(predicted ?? -1) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) playing=\(now.sample.isPlaying) jumped=\(jumped) newTrack=\(isNewTrack)")
 
         if isNewTrack {

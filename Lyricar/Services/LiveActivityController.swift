@@ -101,6 +101,12 @@ final class LiveActivityController {
         }
     }
 
+    /// The app is going to sleep: end the activity but keep the button on, so the next time
+    /// the app is in front `restoreIfNeeded` requests a new one.
+    func endUntilForeground() {
+        end()
+    }
+
     private func end() {
         guard let activity else { return }
         self.activity = nil

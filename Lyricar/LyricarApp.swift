@@ -23,6 +23,18 @@ struct LyricarApp: App {
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // A location session left by the last process would keep running after the app was
+        // closed: end it before anything starts.
+        LocationKeepAlive.endLeftoverSession()
+        if launchOptions?[.location] != nil {
+            // Relaunched in the background only for that session: sleep until opened.
+            AppModel.shared.holdUntilForeground()
+        }
+        return true
+    }
+
+    func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if connectingSceneSession.role == .carTemplateApplication {

@@ -26,7 +26,7 @@ xcodebuild -project Lyricar.xcodeproj -scheme Lyricar \
 
 | Check | What it proves |
 |---|---|
-| `swift test` in `Packages/LyricsKit` | parser, clock, line lookup, widget timeline, Spotify decoding, LRCLIB fallback, sync precision, background recovery, the demo song |
+| `swift test` in `Packages/LyricsKit` | parser, clock, line lookup, widget timeline, Spotify decoding, LRCLIB fallback, sync precision, background recovery, when to sleep, the demo song |
 | `xcodebuild ... build` | the app, the widget extension and CarPlay compile for the Simulator |
 | `xcodebuild test ... -only-testing:LyricarUITests` | CarPlay, widget and widget-button tours with screenshots; needs CarPlay and External Displays on in the Simulator, a German Simulator for `WidgetTourTests`, and `scripts/sign-simulator-build.sh` for the button tests |
 | `scripts/pull-diagnostics.sh` | on a real iPhone: poll gaps while locked and every keep-alive event |
@@ -83,6 +83,12 @@ landing                   static site for lyricar.adatepe.dev
   from a process that is "only playing background media": 67 of 67 refused on a locked iOS 27.2.1
   phone on 6 Dec 2026, while the engine kept polling. `LocationKeepAlive` runs next to the
   keep-alive so the updates count; check a change here with `scripts/check_liveactivity_log.py`.
+- **Work only while the app is in use.** `LivenessPolicy` in LyricsKit decides: the app in front,
+  the phone in a car, or Spotify playing on this phone (the device Spotify names and the phone's
+  own audio agree; Spotify answers for the whole account). Ten minutes after the last of those,
+  polling, the keep-alive and location stop and the Live Activity ends. A Live Activity alone and
+  music on a computer kept location on for 7 h 21 min on 8 Dec 2026. A relaunch by Core Location
+  ends the leftover session and stays asleep until the app is opened.
 - **The clock moves on precision, not on recency.** A sample only replaces the current estimate
   when it is more precise, or when its uncertainty cannot explain the difference (a seek).
   `SyncPrecisionTests` holds this to 60 ms.

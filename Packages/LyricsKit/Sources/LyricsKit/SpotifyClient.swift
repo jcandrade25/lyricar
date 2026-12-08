@@ -59,8 +59,9 @@ public enum SpotifyError: Error, Equatable, Sendable {
     case notConfigured(String)
 }
 
-/// Reads the Spotify Web API player endpoint. Scopes: user-read-currently-playing,
-/// user-read-playback-state.
+/// Reads the Spotify Web API playback state (`/v1/me/player`). Scope: user-read-playback-state.
+/// Unlike `currently-playing` it names the device, which tells music on this phone from
+/// music on a computer: Spotify answers for the whole account.
 public struct SpotifyClient: NowPlayingSource {
     let tokens: AccessTokenProvider
     let session: URLSession
@@ -72,7 +73,7 @@ public struct SpotifyClient: NowPlayingSource {
 
     /// Returns nil when nothing is playing or the item is not a track (ads, episodes).
     public func currentlyPlaying() async throws -> NowPlaying? {
-        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player/currently-playing")!)
+        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player")!)
         request.setValue("Bearer \(try await tokens.accessToken())", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 8
 
@@ -119,12 +120,15 @@ public struct SpotifyClient: NowPlayingSource {
             isPlaying: payload.is_playing,
             sampledAt: sampledAt
         )
-        return NowPlaying(track: track, sample: sample)
+        return NowPlaying(track: track, sample: sample, deviceType: payload.device?.type)
     }
 }
 
-// Field names follow the Web API response.
+// Field names follow the Web API response. The playback state is the currently-playing
+// object plus the device.
 struct CurrentlyPlayingPayload: Decodable {
+    struct Device: Decodable { let type: String? }
+    let device: Device?
     struct Item: Decodable {
         struct Artist: Decodable { let name: String }
         struct Album: Decodable {

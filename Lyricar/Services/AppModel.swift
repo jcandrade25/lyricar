@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import LyricsKit
 import UIKit
@@ -97,7 +98,10 @@ final class AppModel {
         widgets.publish(force: true)
     }
 
-    @ObservationIgnored private var phoneActive = true
+    /// False until the phone scene says it is in front. A background launch (a widget button,
+    /// a relaunch by Core Location) may never get a scene, and starting as "in front" kept such
+    /// a process working at full speed for as long as it lived.
+    @ObservationIgnored private var phoneActive = false
     @ObservationIgnored private var carPlayConnected = false
 
     func setPhoneActive(_ active: Bool) {
@@ -115,41 +119,78 @@ final class AppModel {
         updateLiveness()
     }
 
-    /// One place decides how hard to work: fast polling while any surface is visible,
-    /// background keep-alive while music plays and something outside the app shows lyrics.
-    @ObservationIgnored private var lastActiveAt: Date?
+    /// Core Location relaunched the app in the background for the session it had when it was
+    /// closed (AppDelegate): sleep until the app is opened.
+    func holdUntilForeground() {
+        liveness.holdUntilForeground()
+        Diagnostics.record("LIVENESS relaunched for location, asleep until the app is opened", keepAlive: keepAlive.isRunning)
+        updateLiveness()
+    }
+
+    /// One place decides how hard to work (LivenessPolicy): fast polling while a screen shows
+    /// lyrics, the keep-alive and location while the app is in use, nothing ten minutes after.
+    @ObservationIgnored private var liveness = LivenessPolicy()
+    @ObservationIgnored private var isAwake: Bool?
     @ObservationIgnored private var livenessCheck: Task<Void, Never>?
 
     private func updateLiveness() {
-        engine.isForeground = phoneActive || carPlayConnected || liveActivityOn
-        engine.pollsFast = phoneActive || carPlayConnected
-        if engine.isPlaying || phoneActive { lastActiveAt = Date() }
-        // The keep-alive runs whenever the app is in front, so it is already playing when
-        // the screen locks: iOS may refuse to start audio from the background. It then
-        // stays on while music plays and for 30 minutes after a pause or after leaving
-        // the app, so a resume from the lock screen, the car or another device is picked up.
-        let recentlyActive = lastActiveAt.map { Date().timeIntervalSince($0) < 30 * 60 } ?? false
-        let wantsKeepAlive = isConnected && (liveActivityOn || carPlayConnected || (backgroundSync && recentlyActive))
-        wantsKeepAlive ? keepAlive.start() : keepAlive.stop()
+        let audio = AVAudioSession.sharedInstance()
+        var signals = LivenessPolicy.Signals()
+        signals.isConnected = isConnected
+        signals.phoneActive = phoneActive
+        signals.carPlayConnected = carPlayConnected
+        signals.carAudioRoute = audio.currentRoute.outputs.contains { $0.portType == .carAudio }
+        // Both flags followed Spotify playing on the phone in the device logs of 6 and 7 Dec
+        // 2026, and stayed false while it played on a computer.
+        signals.phoneAudioPlaying = audio.isOtherAudioPlaying || audio.secondaryAudioShouldBeSilencedHint
+        signals.spotifyPlaying = engine.isPlaying
+        signals.spotifyDeviceType = engine.playbackDeviceType
+        signals.liveActivityOn = liveActivityOn
+        signals.backgroundSync = backgroundSync
+        let decision = liveness.evaluate(signals, at: Date())
+
+        engine.isForeground = decision.isForeground
+        engine.pollsFast = decision.pollsFast
+        let wasAwake = isAwake
+        isAwake = decision.awake
+        if decision.awake != wasAwake, isConnected {
+            Diagnostics.record("LIVENESS \(decision.awake ? "awake" : "asleep") \(describe(signals))", keepAlive: keepAlive.isRunning)
+        }
+        if decision.awake {
+            engine.start()
+        } else {
+            engine.stop()
+            // A frozen line must not outlive the music on the Lock Screen and the dashboard; the
+            // next time the app is in front, restoreIfNeeded requests a new activity. Not at
+            // launch before the session is restored, which would end an activity still in use.
+            if wasAwake == true || liveness.isHeldUntilForeground { liveActivity.endUntilForeground() }
+        }
+        // The keep-alive starts while the app is in front, so it is already playing when the
+        // screen locks: iOS may refuse to start audio from the background.
+        decision.keepAlive ? keepAlive.start() : keepAlive.stop()
         // The keep-alive alone keeps the engine polling, but iOS refuses Live Activity updates
         // from a process that is only playing background media. A location session next to it
-        // gets them through (LocationKeepAlive). Only while music plays and for the 30 minutes
-        // after it: a Live Activity alone would otherwise hold location on all night.
-        let wantsLocation = wantsKeepAlive && liveActivityOn && recentlyActive
-        wantsLocation ? location.start() : location.stop()
-        // Nothing else re-evaluates the 30 minutes while paused; without this check the
-        // keep-alive would run until the battery is empty.
-        if wantsKeepAlive, livenessCheck == nil {
+        // gets them through (LocationKeepAlive).
+        decision.location ? location.start() : location.stop()
+        // Nothing else notices the ten minutes passing; without this check the keep-alive
+        // would run until the battery is empty.
+        if decision.keepAlive, livenessCheck == nil {
             livenessCheck = Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(60))
                     self?.updateLiveness()
                 }
             }
-        } else if !wantsKeepAlive {
+        } else if !decision.keepAlive {
             livenessCheck?.cancel()
             livenessCheck = nil
         }
+    }
+
+    private func describe(_ signals: LivenessPolicy.Signals) -> String {
+        "phone=\(signals.phoneActive) carPlay=\(signals.carPlayConnected) carAudio=\(signals.carAudioRoute) "
+            + "spotify=\(signals.spotifyPlaying ? "playing" : "stopped") device=\(signals.spotifyDeviceType ?? "-") "
+            + "otherAudio=\(signals.phoneAudioPlaying)"
     }
 
     @ObservationIgnored private var lifecycleObservers: [NSObjectProtocol] = []
@@ -174,6 +215,15 @@ final class AppModel {
                     self.lastLifecycleEvent = (label, now)
                     Diagnostics.record("APP \(label) \(self.keepAlive.status) \(self.location.status)", keepAlive: self.keepAlive.isRunning)
                 }
+            }
+        }
+        // The car's audio route and the phone's own audio feed the liveness decision: react
+        // when they change instead of at the next minute's check.
+        let session = AVAudioSession.sharedInstance()
+        let audioEvents = [AVAudioSession.routeChangeNotification, AVAudioSession.silenceSecondaryAudioHintNotification]
+        lifecycleObservers += audioEvents.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: session, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateLiveness() }
             }
         }
     }
@@ -270,5 +320,6 @@ final class AppModel {
         liveActivityOn = false
         isConnected = false
         connectionNote = nil
+        updateLiveness()
     }
 }
