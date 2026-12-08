@@ -25,11 +25,14 @@ public struct NowPlaying: Sendable {
     public var sample: PlaybackSample
     /// Round trip of the request that produced `sample`; bounds its timing error.
     public var rttMs: Int
+    /// The type of the device Spotify plays on ("Smartphone", "Computer"...), nil when unknown.
+    public var deviceType: String?
 
-    public init(track: SpotifyTrack, sample: PlaybackSample, rttMs: Int = 200) {
+    public init(track: SpotifyTrack, sample: PlaybackSample, rttMs: Int = 200, deviceType: String? = nil) {
         self.track = track
         self.sample = sample
         self.rttMs = rttMs
+        self.deviceType = deviceType
     }
 }
 

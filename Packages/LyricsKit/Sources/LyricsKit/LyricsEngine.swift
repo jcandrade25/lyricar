@@ -28,6 +28,10 @@ public final class LyricsEngine {
     public private(set) var currentIndex: Int?
     public private(set) var isPlaying = false
     public private(set) var status: Status = .idle
+    /// The type of the device Spotify played on at the last poll, nil when nothing played or
+    /// the answer did not say. Spotify answers for the whole account, so the app uses it to
+    /// tell music on this phone from music on a computer.
+    @ObservationIgnored public private(set) var playbackDeviceType: String?
 
     @ObservationIgnored private var spotify: NowPlayingSource?
     @ObservationIgnored private let lyricsSource: LRCLibClient
