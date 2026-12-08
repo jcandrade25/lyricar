@@ -81,6 +81,12 @@ import Testing
         #expect(policy.evaluate(signals(spotify: .playing(on: "Smartphone"), phoneAudio: false), at: at(0)) == asleep)
     }
 
+    /// Spotify built into a car is not this phone, even while the phone plays something else.
+    @Test func aCarsOwnSpotifyIsNotThisPhone() {
+        var policy = LivenessPolicy()
+        #expect(policy.evaluate(signals(spotify: .playing(on: "Automobile"), phoneAudio: true), at: at(0)) == asleep)
+    }
+
     // MARK: The car
 
     @Test func theCarKeepsItAwakeWithoutLiveActivityOrSync() {
@@ -135,6 +141,17 @@ import Testing
         #expect(policy.evaluate(signals(phoneActive: true), at: at(60)).awake)
         let locked = policy.evaluate(inCarPlaying, at: at(120))
         #expect(locked.awake && locked.keepAlive && locked.location)
+    }
+
+    /// Opening Lyricar on the CarPlay screen opens the app too: a relaunched process that iOS
+    /// kept around must not leave CarPlay frozen until the phone app is opened.
+    @Test func openingLyricarOnTheCarPlayScreenEndsTheHold() {
+        var policy = LivenessPolicy()
+        policy.holdUntilForeground()
+        let decision = policy.evaluate(signals(carPlay: true, carAudio: true), at: at(0))
+        #expect(decision.awake)
+        #expect(decision.keepAlive)
+        #expect(decision.pollsFast)
     }
 
     // MARK: Settings and sign-in
