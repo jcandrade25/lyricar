@@ -27,6 +27,19 @@ and this project adheres to
 
 ### Added
 
+- A Shortcuts action, Show Lyrics, that puts the lyrics on the Lock Screen and
+  the CarPlay dashboard without opening Lyricar, with the phone locked too. Use
+  it in an automation that runs when CarPlay connects, in place of opening the
+  app: iOS does not open an app on a locked phone, so that one did nothing
+  whenever the phone was locked.
+- The Live Activity now starts before the music, as "Waiting for Spotify", and
+  changes to the lyrics when a song plays. Before, opening Lyricar first and
+  the music later meant no lyrics on the Lock Screen or the dashboard for the
+  whole trip, because iOS does not let an app start a Live Activity later, from
+  the background.
+- A notice on the main screen while iOS has Live Activities off for Lyricar,
+  with a shortcut to Settings. The Live Activity button looked on and nothing
+  showed anywhere.
 - Six new styles: Aurora (the playing cover blurred behind the lyrics), Stage (a
   karaoke bar with the sung part filling in neon), Amber, Paper, Sunset and
   Glacier. There are now fourteen, on the phone, widgets, the Live Activity and
@@ -39,12 +52,15 @@ and this project adheres to
 
 ### Fixed
 
+- On a song without lyrics the Live Activity said "Finding lyrics" until the
+  song ended; it now says there are none. When the music ended it kept the last
+  line on screen; it now waits for the next song.
 - Lyricar drained the battery. With the Live Activity on, or while Spotify
   played on another device such as a computer, it kept running in the
   background with location on all day, and closing it did not stop it. It now
   works only while it is in use (in front, in the car, or while Spotify plays
   on this phone) and goes to sleep ten minutes after, ending the Live Activity
-  and location until you open it again. Open Lyricar when you start listening.
+  and location until you open it again or run the Show Lyrics action.
 - The Live Activity on the Lock Screen, in the Dynamic Island and on the
   CarPlay dashboard kept the line it showed when the app left the screen. iOS
   refuses Live Activity updates from an app that is only playing background

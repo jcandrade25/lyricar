@@ -41,12 +41,14 @@ them):
 - `-LyricarDemo`: a fake playback clock instead of Spotify; lyrics come from LRCLIB.
 - `-LyricarDemoSong`: with `-LyricarDemo`, an invented song with lyrics written for this
   project, served offline (`DemoSong` in LyricsKit). Use it for every screenshot or video that
-  gets published. `-LyricarDemoStart <seconds>` sets where the song starts.
+  gets published. `-LyricarDemoStart <seconds>` sets where the song starts, and
+  `-LyricarDemoSilence <seconds>` how long nothing plays before it does.
 - `-LyricarTheme <raw value>` forces a style; the raw values are the `LyricTheme` cases in
   `Shared/LyricTheme.swift`.
 - `-LyricarStylePicker` opens the style sheet at launch.
-- `-LyricarLiveActivity` starts the Live Activity at launch, `-LyricarRenderGallery` renders
-  every style and widget size to `Documents/gallery`.
+- `-LyricarLiveActivity` starts the Live Activity at launch, `-LyricarActivitiesOff` acts as if
+  iOS had Live Activities off for the app, `-LyricarRenderGallery` renders every style and
+  widget size to `Documents/gallery`.
 
 `-lyricMode Karaoke|Focus|Verse` picks the phone view. It is a plain UserDefaults key
 (`@AppStorage` in `NowPlayingView`), so it works in every build, Release included.
@@ -56,8 +58,8 @@ them):
 ```
 Lyricar/LyricarApp.swift  app entry; registers the playback command handler at launch
 Lyricar/Services          AppModel (the one engine), Spotify PKCE sign-in and loopback redirect,
-                          silent-audio keep-alive, Live Activity, widget bridge, diagnostics,
-                          demo source, style gallery
+                          silent-audio keep-alive, Live Activity, the Show Lyrics action,
+                          widget bridge, diagnostics, demo source, style gallery
 Lyricar/UI                SwiftUI phone screens: connect, now playing, Karaoke, Focus, Verse
 Lyricar/CarPlay           CarPlay scene and its four templates: Karaoke, Focus, Stage, Track
 LyricarWidgets            widget extension: the widgets and the Live Activity
@@ -83,13 +85,20 @@ landing                   static site for lyricar.adatepe.dev
   from a process that is "only playing background media": 67 of 67 refused on a locked iOS 27.2.1
   phone on 6 Dec 2026, while the engine kept polling. `LocationKeepAlive` runs next to the
   keep-alive so the updates count; check a change here with `scripts/check_liveactivity_log.py`.
+- **A Live Activity starts only in front or inside a Shortcuts action.** Any other request from
+  the background fails, and iOS refuses all of them while its Live Activities switch is off for
+  the app. So the activity goes up before there is a song (`ActivityCard.waiting`),
+  `LiveActivityController.start()` is called from `ShowLyricsIntent` alone, and the phone screen
+  says when the switch is off. On 13 Dec 2026 all three went wrong in one day and no drive had
+  lyrics on the dashboard. The engine sets its status before it announces a song or its lyrics:
+  the activity reads it right then.
 - **Work only while the app is in use.** `LivenessPolicy` in LyricsKit decides: the app in front,
-  the phone in a car, or Spotify playing on this phone (the device Spotify names and the phone's
-  own audio agree; Spotify answers for the whole account). Ten minutes after the last of those,
+  the phone in a car, Spotify playing on this phone (the device Spotify names and the phone's
+  own audio agree; Spotify answers for the whole account), or the Show Lyrics action. Ten minutes after the last of those,
   polling, the keep-alive and location stop and the Live Activity ends. A Live Activity alone and
   music on a computer kept location on for 7 h 21 min on 8 Dec 2026. A relaunch by Core Location
   ends the leftover session and stays asleep until the app is opened, on the phone or on the
-  CarPlay screen. After a sleep the engine's state is stale: poll before acting on it.
+  CarPlay screen, or the action runs. After a sleep the engine's state is stale: poll before acting on it.
 - **The clock moves on precision, not on recency.** A sample only replaces the current estimate
   when it is more precise, or when its uncertainty cannot explain the difference (a seek).
   `SyncPrecisionTests` holds this to 60 ms.

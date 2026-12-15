@@ -116,7 +116,7 @@ data is wrong.
 
 ## Ideas without a plan yet
 
-- Shortcuts actions: show the current line, nudge the timing, toggle the Live Activity.
+- More Shortcuts actions next to Show Lyrics: nudge the timing, stop the Live Activity.
 - A StandBy layout for the phone on its side at night.
 - A translation line under the current line, for songs in another language.
 - An Apple Watch view beyond the Smart Stack card iOS 26 already shows.

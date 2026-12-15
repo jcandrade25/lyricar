@@ -179,12 +179,18 @@ Home Screen widgets have one limit no code removes: WidgetKit grants roughly 40 
 
 Widget buttons work even when Lyricar is not running: the command handler is registered in the app initializer, and the buttons are `AudioPlaybackIntent`s, so iOS always runs them in the app. In the Simulator, with the app terminated, a tap on Next reaches Spotify 0.3 to 0.8 s later (`WidgetControlTests`).
 
+### Lyrics on their own when you get in the car
+
+Lyricar has a Shortcuts action, **Show Lyrics**, that puts the Live Activity up without opening the app. In the Shortcuts app: Automation, new automation, CarPlay, Connects, Run Immediately, and add Show Lyrics. iOS runs it with the phone locked, which it does not do with an action that opens an app. If there is no music yet the card says "Waiting for Spotify" and changes to the lyrics when a song plays; without music for ten minutes it goes away.
+
+If nothing shows, check Settings, Apps, Lyricar, Live Activities. While that switch is off iOS refuses every Live Activity, and Lyricar says so on its main screen.
+
 ### Locked phone, Low Power Mode, CarPlay connection
 
 iOS suspends a backgrounded app within seconds, which would freeze the Live Activity, the widgets' next song and CarPlay. Lyricar keeps itself running by playing digital silence with `.mixWithOthers`: Spotify keeps playing and keeps the Now Playing slot, nothing is audible, and Low Power Mode does not suspend background audio.
 
-- The keep-alive starts while the app is in front, so it is already playing when the screen locks. It stays on while Lyricar is in use: the app in front, the phone in a car (the CarPlay screen or the CarPlay audio route), or Spotify playing on this phone. Spotify answers for the whole account, so Lyricar checks the device Spotify names and the phone's own audio: music on a computer does not count, and neither does a Live Activity left on.
-- Ten minutes after the last of those, checked once a minute, Lyricar goes to sleep: no polling, no keep-alive, no location, and the Live Activity ends. Nothing runs until you open the app again, so open it when you start listening (when you get in the car, say): iOS starts a Live Activity or a location session only from the foreground.
+- The keep-alive starts while the app is in front, so it is already playing when the screen locks, or when the Show Lyrics action runs. It stays on while Lyricar is in use: the app in front, the phone in a car (the CarPlay screen or the CarPlay audio route), or Spotify playing on this phone. Spotify answers for the whole account, so Lyricar checks the device Spotify names and the phone's own audio: music on a computer does not count, and neither does a Live Activity left on.
+- Ten minutes after the last of those, checked once a minute, Lyricar goes to sleep: no polling, no keep-alive, no location, and the Live Activity ends. Nothing runs until you open the app again or run Show Lyrics: iOS lets an app start a Live Activity only in front or while one of its Shortcuts actions runs, never later, when the music starts.
 - It restarts after an audio route change (CarPlay, Bluetooth), an interruption (call, Siri, alarm) and a media services reset. A 10 s watchdog catches silent stops and retries failed starts.
 - Staying alive is not enough for the Live Activity: iOS refuses its updates from a process that is "only playing background media" (liveactivitiesd, iOS 27). While the Live Activity is on and Lyricar is in use, it also keeps a low-accuracy location session open, so the process is not only playing media and the updates go through. It asks for location permission once ("While Using the App"), never reads the position, and stops when Lyricar goes to sleep. iOS relaunches an app that was closed with a location session running and keeps the session if the app takes it over; Lyricar ends it at launch instead and stays asleep until you open it, so closing the app turns location off.
 - The Live Activity notices when iOS ends it (8 hour limit) or it is swiped away, and is requested again the next time the app is in front.
@@ -225,9 +231,10 @@ xcodebuild test -project Lyricar.xcodeproj -scheme Lyricar \
 Launch arguments for development:
 
 - `-LyricarDemo`: a fake playback clock on "Midnight City" by M83 instead of Spotify. Lyrics still come from LRCLIB through the real engine.
-- `-LyricarDemoSong`: with `-LyricarDemo`, an invented song, "Amber on the Dashboard", whose lyrics were written for this project and are answered offline through the real LRCLIB client. `-LyricarDemoStart <seconds>` sets where it starts.
+- `-LyricarDemoSong`: with `-LyricarDemo`, an invented song, "Amber on the Dashboard", whose lyrics were written for this project and are answered offline through the real LRCLIB client. `-LyricarDemoStart <seconds>` sets where it starts, and `-LyricarDemoSilence <seconds>` how long nothing plays before it does.
 - `-LyricarTheme <style>` and `-lyricMode Karaoke|Focus|Verse`: force a style and the phone view, for recordings.
 - `-LyricarLiveActivity`: with `-LyricarDemo`, start the Live Activity at launch.
+- `-LyricarActivitiesOff`: act as if iOS had Live Activities off for Lyricar, to see the notice.
 - `-LyricarRenderGallery`: render every style and widget size to PNG.
 - `LYRICAR_HOST_TOKEN_FILE` (environment, Simulator Debug builds only): read a Spotify access token from a JSON file on the Mac (`{"access_token": "...", "expires_at": <epoch ms>}`) and skip the sign-in. Read-only; Lyricar never refreshes or writes it.
 
