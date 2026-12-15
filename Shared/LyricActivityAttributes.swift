@@ -27,6 +27,25 @@ struct LyricActivityAttributes: ActivityAttributes {
 }
 
 extension LyricActivityAttributes.ContentState {
+    /// On screen before the music, because iOS does not let the app start an activity later,
+    /// when the song does.
+    static func waiting(theme: LyricTheme) -> LyricActivityAttributes.ContentState {
+        let now = Date()
+        return LyricActivityAttributes.ContentState(
+            trackName: "Lyricar",
+            artist: "Spotify",
+            currentLine: "Waiting for Spotify",
+            nextLine: "Play a song to see its lyrics",
+            lineNumber: 0,
+            lineCount: 0,
+            isPlaying: false,
+            trackStart: now,
+            trackEnd: now,
+            pausedFraction: 0,
+            themeRaw: theme.rawValue
+        )
+    }
+
     static let preview = LyricActivityAttributes.ContentState(
         trackName: "Open Road",
         artist: "Lyricar",

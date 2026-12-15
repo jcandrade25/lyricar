@@ -9,11 +9,13 @@ import LyricsKit
 ///
 /// `-LyricarDemoSong` plays `DemoSong` instead, an invented song whose lyrics were
 /// written for this project and are served offline, for media that gets published.
-/// `-LyricarDemoStart <seconds>` sets where the fake track starts.
+/// `-LyricarDemoStart <seconds>` sets where the fake track starts, and
+/// `-LyricarDemoSilence <seconds>` how long nothing plays before it does.
 final class DemoSource: NowPlayingSource, PlayerControlling, @unchecked Sendable {
     /// Wall-clock moment the fake track was at 0 ms; commands move it like Spotify would.
     private var started = Date().addingTimeInterval(-(Double(UserDefaults.standard.string(forKey: "LyricarDemoStart") ?? "") ?? 34))
     private var pausedAt: Int?
+    private let silentUntil = Date().addingTimeInterval(Double(UserDefaults.standard.string(forKey: "LyricarDemoSilence") ?? "") ?? 0)
     let track = DemoSource.playsSong ? DemoSong.track : SpotifyTrack(
         id: "demo-midnight-city",
         name: "Midnight City",
@@ -30,6 +32,7 @@ final class DemoSource: NowPlayingSource, PlayerControlling, @unchecked Sendable
 
     func currentlyPlaying() async throws -> NowPlaying? {
         let now = Date()
+        guard now >= silentUntil else { return nil }
         let progress = pausedAt ?? Int(now.timeIntervalSince(started) * 1000) % track.durationMs
         let sample = PlaybackSample(trackID: track.id, progressMs: progress, durationMs: track.durationMs,
                                     isPlaying: pausedAt == nil, sampledAt: now)

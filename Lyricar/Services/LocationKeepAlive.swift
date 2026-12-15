@@ -13,15 +13,19 @@ import os
 /// no longer only playing media, the way navigation and workout apps update theirs.
 /// The positions are never read, stored or sent.
 ///
-/// iOS only starts a When In Use location session from the foreground, the same rule as
-/// requesting a Live Activity, so a start asked for in the background waits for the next
-/// time the app is in front.
+/// With When In Use permission location starts while the app is in use: in front, or behind a
+/// Live Activity, which iOS counts as use (WWDC23 session 10180; locationd marks the app in use
+/// for "LiveActivity"). That second way lets the Show Lyrics action start it with the phone
+/// locked. Any other start asked for in the background waits for the app to be in front.
 @MainActor
 final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var backgroundSession: CLBackgroundActivitySession?
     private(set) var isRunning = false
     private var wanted = false
+    private var showingActivity = false
+    /// iOS denied a start behind the Live Activity: the next one waits for the app to be in front.
+    private var deniedInBackground = false
     /// One line per waiting reason per start, not one per liveness check.
     private var lastWaitReport: String?
     private var sawFirstFix = false
@@ -54,18 +58,23 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
         CLBackgroundActivitySession().invalidate()
     }
 
-    func start() {
+    /// `showingActivity`: a Live Activity is on screen right now.
+    func start(showingActivity: Bool) {
         wanted = true
+        self.showingActivity = showingActivity
         guard !isRunning else { return }
         let inFront = UIApplication.shared.applicationState != .background
+        if inFront { deniedInBackground = false }
         switch manager.authorizationStatus {
         case .notDetermined:
             guard inFront else { return wait("LOCATION permission request waits for the foreground") }
             report("LOCATION asking for permission")
             manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
-            guard inFront else { return wait("LOCATION start waits for the foreground") }
-            begin()
+            guard inFront || (showingActivity && !deniedInBackground) else {
+                return wait("LOCATION start waits for the foreground")
+            }
+            begin(inFront: inFront)
         default:
             wait("LOCATION not allowed auth=\(Self.describe(manager.authorizationStatus)), Live Activity updates stop in the background")
         }
@@ -75,25 +84,29 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
         wanted = false
         lastWaitReport = nil
         guard isRunning else { return }
+        end()
+        report("LOCATION stopped")
+    }
+
+    private func begin(inFront: Bool) {
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        // Keeps a When In Use session alive after the app leaves the foreground. iOS only starts
+        // one from there; behind a Live Activity, the activity does the same.
+        if inFront { backgroundSession = CLBackgroundActivitySession() }
+        manager.startUpdatingLocation()
+        isRunning = true
+        sawFirstFix = false
+        lastWaitReport = nil
+        report("LOCATION started\(inFront ? "" : " behind the Live Activity")")
+    }
+
+    private func end() {
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         backgroundSession?.invalidate()
         backgroundSession = nil
         isRunning = false
-        report("LOCATION stopped")
-    }
-
-    private func begin() {
-        guard wanted, !isRunning else { return }
-        manager.allowsBackgroundLocationUpdates = true
-        manager.showsBackgroundLocationIndicator = true
-        // Keeps a When In Use session alive after the app leaves the foreground.
-        backgroundSession = CLBackgroundActivitySession()
-        manager.startUpdatingLocation()
-        isRunning = true
-        sawFirstFix = false
-        lastWaitReport = nil
-        report("LOCATION started")
     }
 
     private func wait(_ line: String) {
@@ -110,7 +123,7 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
             report("LOCATION permission auth=\(Self.describe(status))")
             switch status {
             case .authorizedWhenInUse, .authorizedAlways:
-                if wanted { start() }
+                if wanted { start(showingActivity: showingActivity) }
             case .denied, .restricted:
                 if isRunning {
                     // Turned off in Settings while running: iOS has already stopped delivering.
@@ -138,6 +151,11 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
             // kCLErrorLocationUnknown (0) is transient and the session keeps running.
             guard code != CLError.Code.locationUnknown.rawValue else { return }
             report("LOCATION error code=\(code)")
+            // Started behind the Live Activity and denied: iOS did not count it as use.
+            if code == CLError.Code.denied.rawValue, isRunning, backgroundSession == nil {
+                end()
+                deniedInBackground = true
+            }
         }
     }
 

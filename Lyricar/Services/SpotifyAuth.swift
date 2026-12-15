@@ -128,6 +128,9 @@ actor SpotifyAuth: AccessTokenProvider {
 
     private func tokenRequest(_ form: [String: String]) async throws -> TokenResponse {
         var request = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
+        // Not the default 60 s: with the poll after it, an action that waits for the song
+        // (ShowLyricsIntent) has to finish well before iOS gives up on it.
+        request.timeoutInterval = 10
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var components = URLComponents()

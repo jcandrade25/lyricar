@@ -4,11 +4,12 @@ import Foundation
 /// whether the phone is in a car, and whether Spotify is playing on this phone.
 ///
 /// The app is in use while it is in front, while the phone is in a car (the CarPlay screen
-/// or the CarPlay audio route) and while Spotify plays on this phone. Ten minutes after the
-/// last of those it goes to sleep: no polling, no keep-alive, no location, and the app ends
-/// the Live Activity. Spotify answers for the whole account, so music on a computer does not
-/// count, and neither does a Live Activity left on: those two kept the keep-alive and the
-/// location session running all day before (7 h 21 min in the background on 8 Dec 2026).
+/// or the CarPlay audio route), while Spotify plays on this phone, and when the user asks for
+/// the lyrics without opening it (the Show Lyrics action). Ten minutes after the last of those
+/// it goes to sleep: no polling, no keep-alive, no location, and the app ends the Live
+/// Activity. Spotify answers for the whole account, so music on a computer does not count, and
+/// neither does a Live Activity left on: those two kept the keep-alive and the location session
+/// running all day before (7 h 21 min in the background on 8 Dec 2026).
 ///
 /// Pure and given the time by the caller, so the rules are unit tested here; `AppModel` only
 /// gathers the signals and applies the decision.
@@ -63,14 +64,22 @@ public struct LivenessPolicy: Sendable {
 
     public init() {}
 
-    /// Stay asleep until the app is opened, on the phone or on the CarPlay screen. For a
-    /// relaunch by Core Location: the user closed the app, or iOS did, while a location session
-    /// ran, and taking that session over is what kept location on after the app was closed.
+    /// Stay asleep until the user opens the app, on the phone or on the CarPlay screen, or asks
+    /// for the lyrics. For a relaunch by Core Location: the user closed the app, or iOS did,
+    /// while a location session ran, and taking that session over is what kept location on after
+    /// the app was closed.
     public mutating func holdUntilForeground() {
         isHeldUntilForeground = true
     }
 
-    public mutating func lyricsRequested(at now: Date) {}
+    /// The user asked for the lyrics without opening the app: the Show Lyrics action, which a
+    /// Shortcuts automation runs when the phone connects to CarPlay, usually locked and before
+    /// the music. That is use, like opening it: it stays awake for the ten minutes the music and
+    /// the car's audio route have to show up.
+    public mutating func lyricsRequested(at now: Date) {
+        isHeldUntilForeground = false
+        lastActiveAt = now
+    }
 
     /// The decision for these signals at `now`, remembering activity for later calls.
     public mutating func evaluate(_ signals: Signals, at now: Date) -> Decision {

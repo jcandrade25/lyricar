@@ -114,6 +114,9 @@ struct NowPlayingView: View {
 
     private var controls: some View {
         VStack(spacing: 14) {
+            if model.liveActivityOn, !model.activitiesAllowed {
+                ActivitiesOffNotice()
+            }
             TrackProgress(engine: engine)
             if engine.canControl, engine.track != nil {
                 TransportControls(engine: engine)
@@ -182,6 +185,42 @@ struct ModePicker: View {
         }
         .padding(4)
         .background(Theme.raised, in: .capsule)
+    }
+}
+
+/// Shown while the Live Activity button is on and iOS has Live Activities off for Lyricar:
+/// without it the button looks on and nothing appears on the Lock Screen or the dashboard.
+struct ActivitiesOffNotice: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button {
+            if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Live Activities are off in Settings")
+                        .font(Theme.label(15))
+                        .foregroundStyle(Theme.ink)
+                    Text("Tap to turn them on. Until then no lyrics show on the Lock Screen or in CarPlay.")
+                        .font(Theme.label(13))
+                        .foregroundStyle(Theme.dim)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.dim)
+            }
+            .padding(14)
+            .background(Theme.raised, in: .rect(cornerRadius: 18))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityHint("Opens Settings")
     }
 }
 

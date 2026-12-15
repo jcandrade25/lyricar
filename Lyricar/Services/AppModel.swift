@@ -1,3 +1,4 @@
+import ActivityKit
 import AVFoundation
 import Foundation
 import LyricsKit
@@ -41,6 +42,25 @@ final class AppModel {
         }
     }
     private static let liveActivityKey = "liveActivityOn"
+
+    /// The Live Activities switch iOS has for each app. While it is off iOS refuses every
+    /// activity, and the button above looks on with nothing on the Lock Screen or the CarPlay
+    /// dashboard: a whole day in the car on 13 Dec 2026. The phone screen says so.
+    private(set) var activitiesAllowed = true
+    @ObservationIgnored private var activitiesAllowedUpdates: Task<Void, Never>?
+
+    private func setActivitiesAllowed(_ allowed: Bool) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-LyricarActivitiesOff") {
+            activitiesAllowed = false
+            return
+        }
+        #endif
+        guard allowed != activitiesAllowed else { return }
+        activitiesAllowed = allowed
+        Diagnostics.record("ACTIVITY \(allowed ? "allowed" : "off") in iOS Settings", keepAlive: keepAlive.isRunning)
+        if allowed { liveActivity.restoreIfNeeded() }
+    }
 
     /// Keep polling in the background while music plays, so the Live Activity and
     /// widgets follow pauses, seeks and skips. On by default: sync is the product.
@@ -99,6 +119,29 @@ final class AppModel {
         widgets.publish(force: true)
     }
 
+    /// The Show Lyrics action: the lyrics on the Lock Screen and the CarPlay dashboard without
+    /// opening the app, for an automation that runs when the phone connects to CarPlay. iOS does
+    /// not open an app on a locked phone, and starts a Live Activity from the background only
+    /// while the action runs, so the card goes up first, waiting for a song if there is none.
+    /// Location and the keep-alive follow, because the card alone does not keep the app running.
+    func showLyrics() async throws {
+        await restoreTask?.value
+        Diagnostics.record("INTENT show lyrics connected=\(isConnected) awake=\(isAwake == true) activity=\(liveActivity.isShowing)",
+                           keepAlive: keepAlive.isRunning)
+        guard isConnected else { throw ShowLyricsError.signedOut }
+        setActivitiesAllowed(liveActivity.areActivitiesAllowed)
+        guard activitiesAllowed else { throw ShowLyricsError.activitiesOff }
+        do {
+            try liveActivity.start()
+        } catch {
+            throw ShowLyricsError.refused(error.localizedDescription)
+        }
+        liveness.lyricsRequested(at: Date())
+        liveActivityOn = true
+        // Not before Spotify answers: iOS may suspend the app as soon as the action returns.
+        await engine.pollOnce()
+    }
+
     /// False until the phone scene says it is in front. A background launch (a widget button,
     /// a relaunch by Core Location) may never get a scene, and starting as "in front" kept such
     /// a process working at full speed for as long as it lived.
@@ -108,11 +151,12 @@ final class AppModel {
     func setPhoneActive(_ active: Bool) {
         phoneActive = active
         if active {
+            setActivitiesAllowed(liveActivity.areActivitiesAllowed)
             // Ask Spotify before requesting a Live Activity: after a sleep the engine's state can
             // be hours old, and a new activity would show that stale line until the next poll.
             Task {
                 await engine.pollOnce()
-                // Only the foreground may start a Live Activity; recreate one the system ended.
+                // In front the app may start a Live Activity; recreate one the system ended.
                 liveActivity.restoreIfNeeded()
             }
         }
@@ -166,8 +210,8 @@ final class AppModel {
         } else {
             engine.stop()
             // A frozen line must not outlive the music on the Lock Screen and the dashboard; the
-            // next time the app is in front, restoreIfNeeded requests a new activity. Not at
-            // launch before the session is restored, which would end an activity still in use.
+            // next time the app is in front, or the Show Lyrics action runs, a new activity goes
+            // up. Not at launch before the session is restored, which would end one still in use.
             if wasAwake == true || liveness.isHeldUntilForeground { liveActivity.endUntilForeground() }
         }
         // The keep-alive starts while the app is in front, so it is already playing when the
@@ -176,7 +220,7 @@ final class AppModel {
         // The keep-alive alone keeps the engine polling, but iOS refuses Live Activity updates
         // from a process that is only playing background media. A location session next to it
         // gets them through (LocationKeepAlive).
-        decision.location ? location.start() : location.stop()
+        decision.location ? location.start(showingActivity: liveActivity.isShowing) : location.stop()
         // Nothing else notices the ten minutes passing; without this check the keep-alive
         // would run until the battery is empty.
         if decision.keepAlive, livenessCheck == nil {
@@ -260,6 +304,15 @@ final class AppModel {
         }
         location.onEvent = { [weak self] event in
             Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
+        }
+        liveActivity.onEvent = { [weak self] event in
+            Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
+        }
+        setActivitiesAllowed(liveActivity.areActivitiesAllowed)
+        activitiesAllowedUpdates = Task { [weak self] in
+            for await allowed in ActivityAuthorizationInfo().activityEnablementUpdates {
+                self?.setActivitiesAllowed(allowed)
+            }
         }
         observeLifecycle()
 

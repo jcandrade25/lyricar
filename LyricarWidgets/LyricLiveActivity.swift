@@ -18,11 +18,13 @@ struct LyricLiveActivity: Widget {
                         .symbolEffect(.variableColor.iterative, isActive: context.state.isPlaying)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("\(context.state.lineNumber)/\(context.state.lineCount)")
-                        .font(theme.label(13))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
+                    if context.state.lineCount > 0 {
+                        Text("\(context.state.lineNumber)/\(context.state.lineCount)")
+                            .font(theme.label(13))
+                            .foregroundStyle(.white.opacity(0.5))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.state.trackName)

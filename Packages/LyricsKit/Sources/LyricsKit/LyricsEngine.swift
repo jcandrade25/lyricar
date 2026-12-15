@@ -32,6 +32,8 @@ public final class LyricsEngine {
     /// the answer did not say. Spotify answers for the whole account, so the app uses it to
     /// tell music on this phone from music on a computer.
     @ObservationIgnored public private(set) var playbackDeviceType: String?
+    /// When Spotify last answered, with a song or with none.
+    @ObservationIgnored private(set) var answeredAt: Date?
 
     @ObservationIgnored private var spotify: NowPlayingSource?
     @ObservationIgnored private let lyricsSource: LRCLibClient
@@ -355,6 +357,7 @@ public final class LyricsEngine {
 
     func apply(_ now: NowPlaying?) {
         playbackDeviceType = now?.deviceType
+        answeredAt = Date()
         guard let now else {
             if track != nil || status != .nothingPlaying {
                 track = nil
@@ -362,8 +365,7 @@ public final class LyricsEngine {
                 currentIndex = nil
                 isPlaying = false
                 clock.reset()
-                notify(.track)
-                set(.nothingPlaying)
+                notify(.track, with: .nothingPlaying)
             }
             return
         }
@@ -383,7 +385,7 @@ public final class LyricsEngine {
             loadOffset(for: now.track.id)
             document = nil
             currentIndex = nil
-            notify(.track)
+            notify(.track, with: .loadingLyrics)
             loadLyrics(for: now.track)
         } else if status == .signedOut || status == .nothingPlaying || status == .idle {
             // A poll answered again after a rejected token: same track, so nothing above
@@ -433,8 +435,7 @@ public final class LyricsEngine {
     private func setDocument(_ document: LyricsDocument?, for trackID: String) {
         guard track?.id == trackID else { return }
         self.document = document
-        notify(.lyrics)
-        set(document == nil ? .noLyrics : .ready)
+        notify(.lyrics, with: document == nil ? .noLyrics : .ready)
         updateIndex()
     }
 
@@ -459,6 +460,16 @@ public final class LyricsEngine {
         guard status != new else { return }
         status = new
         notify(.status)
+    }
+
+    /// Announces a new song or its lyrics with the status already set. The Live Activity redraws
+    /// on those changes and reads the status right then: set afterwards, a song without lyrics
+    /// said "Finding lyrics" until it ended, and the last line of a song outlived the music.
+    private func notify(_ change: Change, with new: Status) {
+        let changed = status != new
+        status = new
+        notify(change)
+        if changed { notify(.status) }
     }
 
     private func notify(_ change: Change) {
