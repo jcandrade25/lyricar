@@ -27,4 +27,6 @@ extension LyricsEngine {
         let isCurrent = answeredAt.map { now.timeIntervalSince($0) < Self.songIsCurrentFor } ?? false
         return track != nil && isCurrent ? .song : .waiting
     }
+
+    public func forgetOldSong(at now: Date = Date()) {}
 }

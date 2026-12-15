@@ -61,6 +61,27 @@ private func playing(_ track: SpotifyTrack) -> NowPlaying {
         #expect(engine.activityCard(isShowing: false, at: anHourLater) == .waiting)
         #expect(engine.activityCard(isShowing: true, at: anHourLater) == .song)
     }
+
+    /// The Show Lyrics action after a sleep: the card it opened is on screen now, and the old
+    /// song must not reach it before Spotify answers, which takes long without signal.
+    @Test func anOldSongIsForgottenUntilSpotifyAnswers() {
+        let engine = makeEngine()
+        engine.apply(playing(otherSong))
+        engine.forgetOldSong(at: Date().addingTimeInterval(3600))
+        #expect(engine.track == nil)
+        #expect(!engine.isPlaying)
+        #expect(engine.activityCard(isShowing: true) == .keep)
+        engine.apply(playing(otherSong))
+        #expect(engine.activityCard(isShowing: true) == .song)
+    }
+
+    @Test func theSongOfThisMinuteIsNotForgotten() {
+        let engine = makeEngine()
+        engine.apply(playing(otherSong))
+        engine.forgetOldSong(at: Date().addingTimeInterval(30))
+        #expect(engine.track == otherSong)
+        #expect(engine.activityCard(isShowing: true) == .song)
+    }
 }
 
 /// The Live Activity redraws when the song or its lyrics change and reads the status right then.
