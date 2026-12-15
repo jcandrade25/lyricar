@@ -104,8 +104,9 @@ landing                   static site for lyricar.adatepe.dev
 - **The clock moves on precision, not on recency.** A sample only replaces the current estimate
   when it is more precise, or when its uncertainty cannot explain the difference (a seek).
   `SyncPrecisionTests` holds this to 60 ms.
-- **Widgets never wake the app.** A timeline carries one entry per line (up to 200) and asks for
-  a fresh one after the last. Widget buttons are `AudioPlaybackIntent`s, so iOS runs them in the
+- **Widgets never wake the app.** A timeline carries one entry per line of this song and the next
+  three (up to 200) and asks for a fresh one after the last. In the background iOS runs few reloads
+  and late, so the app asks for one only when `WidgetReloads` says so. Widget buttons are `AudioPlaybackIntent`s, so iOS runs them in the
   app even when it is terminated.
 - **Styles live in `Shared/LyricTheme.swift`.** A change to a style must hold on every surface:
   run `-LyricarRenderGallery` and look at all fourteen sheets before committing.

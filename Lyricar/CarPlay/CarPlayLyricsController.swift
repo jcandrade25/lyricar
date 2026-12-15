@@ -70,6 +70,8 @@ final class CarPlayLyricsController {
             renderStage()
         case .track, .lyrics, .status, .playState:
             renderAll()
+        case .upNext:
+            break
         }
     }
 

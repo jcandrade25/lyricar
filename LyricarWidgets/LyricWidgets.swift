@@ -32,9 +32,9 @@ struct LyricWidgetIntent: WidgetConfigurationIntent {
 
 // MARK: - Timeline
 
-/// Precomputes one entry per upcoming lyric line from the snapshot the app wrote.
-/// The widget therefore follows the song on its own; the app only reloads it when
-/// the timeline changes (track, lyrics, pause, seek, style).
+/// Precomputes one entry per upcoming lyric line, through this song and the next ones, from the
+/// snapshot the app wrote. The widget therefore follows the music on its own; the app only reloads
+/// it when the timeline changes (skip, pause, seek, style).
 struct LyricProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> LyricEntry {
         LyricEntry(date: .now, snapshot: .placeholder, lineIndex: 1, theme: .current)
@@ -42,8 +42,8 @@ struct LyricProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: LyricWidgetIntent, in context: Context) async -> LyricEntry {
         let snapshot = context.isPreview ? .placeholder : (LyricsSnapshot.load() ?? .placeholder)
-        let index = snapshot.document?.lineIndex(at: snapshot.positionMs(at: .now))
-        return LyricEntry(date: .now, snapshot: snapshot, lineIndex: index, theme: configuration.theme)
+        let step = snapshot.schedule(from: .now).steps[0]
+        return LyricEntry(date: step.date, snapshot: step.song, lineIndex: step.lineIndex, theme: configuration.theme)
     }
 
     func timeline(for configuration: LyricWidgetIntent, in context: Context) async -> Timeline<LyricEntry> {
@@ -51,18 +51,9 @@ struct LyricProvider: AppIntentTimelineProvider {
         guard let snapshot = LyricsSnapshot.load() else {
             return Timeline(entries: [LyricEntry(date: .now, snapshot: nil, lineIndex: nil, theme: theme)], policy: .never)
         }
-        var entries = snapshot.timeline(from: .now).map { LyricEntry(date: $0.date, snapshot: snapshot, lineIndex: $0.lineIndex, theme: theme) }
-        guard snapshot.isPlaying, snapshot.trackEndDate > .now else {
-            return Timeline(entries: entries, policy: .never)
-        }
-        // A song longer than one timeline continues from its last entry; otherwise ask again
-        // just after the track ends. The app saves every snapshot even when iOS denies it a
-        // reload, so this picks up the next song without the app.
-        if entries.count >= LyricsSnapshot.timelineLimit, let last = entries.last {
-            return Timeline(entries: entries, policy: .after(last.date))
-        }
-        entries.append(LyricEntry(date: snapshot.trackEndDate, snapshot: snapshot, lineIndex: nil, theme: theme))
-        return Timeline(entries: entries, policy: .after(snapshot.trackEndDate.addingTimeInterval(2)))
+        let schedule = snapshot.schedule(from: .now)
+        let entries = schedule.steps.map { LyricEntry(date: $0.date, snapshot: $0.song, lineIndex: $0.lineIndex, theme: theme) }
+        return Timeline(entries: entries, policy: schedule.refreshAt.map { .after($0) } ?? .never)
     }
 }
 

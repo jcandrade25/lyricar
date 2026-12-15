@@ -3,8 +3,8 @@
 # Runs scripts/carplay-dashboard.sh when the card, the styles or the check
 # itself change, and by hand on any branch once this file is on main:
 #   gh workflow run carplay --ref <branch>
-# It takes about a quarter of an hour. The artifact "carplay" has the pictures
-# of both screens, what CarPlay logged and Lyricar's diagnostics, for three days.
+# It takes about twenty minutes. The artifact "carplay" has the pictures of
+# both screens, what CarPlay logged and Lyricar's diagnostics, for three days.
 #
 # Only on the Intel runner: the script has never run on GitHub's arm64 Macs.
 #

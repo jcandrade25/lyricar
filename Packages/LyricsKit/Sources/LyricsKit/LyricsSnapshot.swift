@@ -14,9 +14,12 @@ public struct LyricsSnapshot: Codable, Hashable, Sendable {
     /// Position to show while paused.
     public var pausedPositionMs: Int
     public var updatedAt: Date
+    /// The songs that follow, each starting when the one before it ends, so a widget runs into the
+    /// next song by itself. Nil while paused, and in snapshots saved by older builds.
+    public var upNext: [LyricsSnapshot]?
 
     public init(trackName: String, artist: String, provider: String, document: LyricsDocument?, isPlaying: Bool,
-                durationMs: Int, trackStartDate: Date, pausedPositionMs: Int, updatedAt: Date) {
+                durationMs: Int, trackStartDate: Date, pausedPositionMs: Int, updatedAt: Date, upNext: [LyricsSnapshot]? = nil) {
         self.trackName = trackName
         self.artist = artist
         self.provider = provider
@@ -26,6 +29,7 @@ public struct LyricsSnapshot: Codable, Hashable, Sendable {
         self.trackStartDate = trackStartDate
         self.pausedPositionMs = pausedPositionMs
         self.updatedAt = updatedAt
+        self.upNext = upNext
     }
 
     /// App Group shared by the app and the widget extension. Read from the `LyricarAppGroup`
@@ -50,13 +54,70 @@ public struct LyricsSnapshot: Codable, Hashable, Sendable {
         return min(durationMs, max(0, Int(date.timeIntervalSince(trackStartDate) * 1000)))
     }
 
-    /// Timeline entries for a widget: one at `now`, then one at each upcoming line start
-    /// until the track ends or `limit` is reached. WidgetKit renders them on schedule,
-    /// so the widget follows the song with zero app wake-ups. The limit is above the line
-    /// count of nearly every LRC file; the widget asks for a fresh timeline after the last
-    /// entry anyway, so a longer song continues instead of freezing.
+    /// What a widget shows from `date` on: a line of `song`, or its title while no line is sung.
+    public struct Step: Sendable {
+        public var date: Date
+        public var song: LyricsSnapshot
+        public var lineIndex: Int?
+    }
+
+    /// What a widget shows and when. At `refreshAt` it asks for more; nil when only the app can
+    /// say what comes next.
+    public struct Schedule: Sendable {
+        public var steps: [Step]
+        public var refreshAt: Date?
+    }
+
+    /// The most steps in one widget timeline: about four songs. One that fills up continues from
+    /// its last step instead of freezing there.
     public static let timelineLimit = 200
 
+    /// The song that plays at `date`, as far as this snapshot knows, and the ones after it.
+    func songs(from date: Date) -> ArraySlice<LyricsSnapshot> {
+        let all = [self] + (isPlaying ? upNext ?? [] : [])
+        return all[(all.lastIndex { $0.trackStartDate <= date } ?? 0)...]
+    }
+
+    /// The music stopped at `date`: the line it had reached, and no songs after it.
+    public func paused(at date: Date) -> LyricsSnapshot {
+        let songs = songs(from: date)
+        guard isPlaying, var song = songs.first, let last = songs.last, date < last.trackEndDate else { return self }
+        song.pausedPositionMs = song.positionMs(at: date)
+        song.isPlaying = false
+        song.upNext = nil
+        return song
+    }
+
+    /// The timeline of a widget: one step now, one at each line and one at each song change, through
+    /// this song and the ones in `upNext`. WidgetKit renders them on schedule, so the widget follows
+    /// the music with the app asleep. In the background iOS runs a refresh when it sees fit: on
+    /// 13 Dec 2026 it ran 22 of 270, nine minutes late on average, so a timeline that ended with its
+    /// song left the next ones without lyrics.
+    public func schedule(from now: Date, limit: Int = timelineLimit) -> Schedule {
+        guard isPlaying else {
+            return Schedule(steps: [Step(date: now, song: self, lineIndex: document?.lineIndex(at: pausedPositionMs))], refreshAt: nil)
+        }
+        let songs = Array(songs(from: now))
+        let last = songs[songs.count - 1]
+        guard now < last.trackEndDate else {
+            return Schedule(steps: [Step(date: now, song: last, lineIndex: nil)], refreshAt: nil)
+        }
+        var steps: [Step] = []
+        for (index, song) in songs.enumerated() {
+            let next = index + 1 < songs.count ? songs[index + 1].trackStartDate : song.trackEndDate
+            steps += song.timeline(from: index == 0 ? now : song.trackStartDate)
+                .filter { $0.date < next }
+                .map { Step(date: $0.date, song: song, lineIndex: $0.lineIndex) }
+        }
+        steps.append(Step(date: last.trackEndDate, song: last, lineIndex: nil))
+        guard steps.count <= limit else {
+            return Schedule(steps: Array(steps.prefix(limit)), refreshAt: steps[limit - 1].date)
+        }
+        return Schedule(steps: steps, refreshAt: last.trackEndDate.addingTimeInterval(2))
+    }
+
+    /// The steps of this song alone: one at `now`, then one at each upcoming line start until the
+    /// track ends or `limit` is reached.
     public func timeline(from now: Date, limit: Int = timelineLimit) -> [(date: Date, lineIndex: Int?)] {
         let first = (now, document?.lineIndex(at: positionMs(at: now)))
         guard isPlaying, let document, document.syncType == .lineSynced, now < trackEndDate else { return [first] }

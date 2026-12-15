@@ -11,7 +11,7 @@ import LyricsKit
 /// written for this project and are served offline, for media that gets published.
 /// `-LyricarDemoStart <seconds>` sets where the fake track starts, and
 /// `-LyricarDemoSilence <seconds>` how long nothing plays before it does.
-final class DemoSource: NowPlayingSource, PlayerControlling, @unchecked Sendable {
+final class DemoSource: NowPlayingSource, UpNextSource, PlayerControlling, @unchecked Sendable {
     /// Wall-clock moment the fake track was at 0 ms; commands move it like Spotify would.
     private var started: Date
     private var pausedAt: Int?
@@ -44,6 +44,9 @@ final class DemoSource: NowPlayingSource, PlayerControlling, @unchecked Sendable
                                     isPlaying: pausedAt == nil, sampledAt: now)
         return NowPlaying(track: track, sample: sample, rttMs: 0)
     }
+
+    /// The fake track plays over and over.
+    func upNext() async throws -> [SpotifyTrack] { [track, track, track] }
 
     func send(_ command: PlayerCommand) async throws {
         NSLog("LYRICAR-DEMO received %@", String(describing: command))

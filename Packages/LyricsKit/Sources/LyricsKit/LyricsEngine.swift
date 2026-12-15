@@ -20,7 +20,7 @@ public final class LyricsEngine {
     }
 
     public enum Change: Sendable {
-        case track, lyrics, line, playState, status
+        case track, lyrics, line, playState, status, upNext
     }
 
     public private(set) var track: SpotifyTrack?
@@ -28,6 +28,8 @@ public final class LyricsEngine {
     public private(set) var currentIndex: Int?
     public private(set) var isPlaying = false
     public private(set) var status: Status = .idle
+    /// The songs Spotify plays after this one, with their lyrics.
+    public private(set) var upNext: [UpNextSong] = []
     /// The type of the device Spotify played on at the last poll, nil when nothing played or
     /// the answer did not say. Spotify answers for the whole account, so the app uses it to
     /// tell music on this phone from music on a computer.
@@ -41,6 +43,9 @@ public final class LyricsEngine {
     @ObservationIgnored private var cache: [String: LyricsDocument?] = [:]
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private var upNextTask: Task<Void, Never>?
+    /// The song the queue was asked for.
+    @ObservationIgnored private var upNextAskedFor: String?
     @ObservationIgnored private var observers: [UUID: (Change) -> Void] = [:]
 
     @ObservationIgnored private var endOfTrackPollFor: String?
@@ -212,8 +217,8 @@ public final class LyricsEngine {
         notify(.playState)
     }
 
-    private func loadOffset(for trackID: String) {
-        offsetMs = (offsets.dictionary(forKey: Self.offsetsKey) as? [String: Int])?[trackID] ?? 0
+    private func savedOffset(for trackID: String) -> Int {
+        (offsets.dictionary(forKey: Self.offsetsKey) as? [String: Int])?[trackID] ?? 0
     }
 
     // MARK: Lifecycle
@@ -230,6 +235,7 @@ public final class LyricsEngine {
         track = nil
         document = nil
         currentIndex = nil
+        forgetUpNext()
         set(.signedOut)
     }
 
@@ -288,8 +294,31 @@ public final class LyricsEngine {
             durationMs: track.durationMs,
             trackStartDate: trackStartDate() ?? now,
             pausedPositionMs: positionMs(at: now) ?? 0,
-            updatedAt: now
+            updatedAt: now,
+            upNext: upNextSnapshots(now: now)
         )
+    }
+
+    /// The next songs, each starting when the music before it ends. A song's sync correction moves
+    /// its lyrics, not the music, so the starts come from the uncorrected clock.
+    private func upNextSnapshots(now: Date) -> [LyricsSnapshot]? {
+        guard isPlaying, !upNext.isEmpty, let track, let start = clock.trackStartDate() else { return nil }
+        var musicStart = start.addingTimeInterval(Double(track.durationMs) / 1000)
+        return upNext.map { next in
+            let lyricsStart = musicStart.addingTimeInterval(-Double(savedOffset(for: next.track.id)) / 1000)
+            musicStart.addTimeInterval(Double(next.track.durationMs) / 1000)
+            return LyricsSnapshot(
+                trackName: next.track.name,
+                artist: next.track.artistLine,
+                provider: next.document?.provider ?? "LRCLIB",
+                document: next.document,
+                isPlaying: true,
+                durationMs: next.track.durationMs,
+                trackStartDate: lyricsStart,
+                pausedPositionMs: 0,
+                updatedAt: now
+            )
+        }
     }
 
     // MARK: Loops
@@ -373,11 +402,17 @@ public final class LyricsEngine {
         onPoll?("poll playing=\(now.sample.isPlaying) device=\(now.deviceType ?? "-") progress=\(now.sample.progressMs) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) rtt=\(now.rttMs)")
         syncLog.notice("SYNC reported=\(now.sample.progressMs) predicted=\(predicted ?? -1) drift=\((predicted ?? now.sample.progressMs) - now.sample.progressMs) playing=\(now.sample.isPlaying) jumped=\(jumped) newTrack=\(isNewTrack)")
 
+        // Before the song is announced: the widgets read it then, and lyrics looked up ahead of time
+        // are announced right after.
+        let playStateChanged = isPlaying != now.sample.isPlaying
+        isPlaying = now.sample.isPlaying
         if isNewTrack {
             track = now.track
-            loadOffset(for: now.track.id)
+            offsetMs = savedOffset(for: now.track.id)
             document = nil
             currentIndex = nil
+            let queued = upNext.firstIndex { $0.track.id == now.track.id }
+            upNext = queued.map { Array(upNext[($0 + 1)...]) } ?? []
             notify(.track, with: .loadingLyrics)
             loadLyrics(for: now.track)
         } else if status == .signedOut || status == .nothingPlaying || status == .idle {
@@ -385,14 +420,10 @@ public final class LyricsEngine {
             // reset the status, and the phone would keep saying "signed out".
             if let cached = cache[now.track.id] { setDocument(cached, for: now.track.id) } else { loadLyrics(for: now.track) }
         }
-        if isPlaying != now.sample.isPlaying {
-            isPlaying = now.sample.isPlaying
-            notify(.playState)
-        } else if jumped && !isNewTrack {
-            // Seek: surfaces with precomputed timelines must rebuild them.
-            notify(.playState)
-        }
+        // A jump is a seek: surfaces with precomputed timelines must rebuild them.
+        if playStateChanged || (jumped && !isNewTrack) { notify(.playState) }
         updateIndex()
+        loadUpNext()
     }
 
     /// Drops a song named too long ago to show (`songIsCurrentFor`). An app that wakes up after
@@ -408,6 +439,7 @@ public final class LyricsEngine {
         currentIndex = nil
         isPlaying = false
         clock.reset()
+        forgetUpNext()
         notify(.track, with: status)
     }
 
@@ -424,8 +456,7 @@ public final class LyricsEngine {
             do {
                 let document = try await lyricsSource.lyrics(for: track)
                 guard let self else { return }
-                if self.cache.count >= 200 { self.cache.removeAll(keepingCapacity: true) }
-                self.cache[track.id] = document
+                self.remember(document, for: track.id)
                 self.setDocument(document, for: track.id)
             } catch {
                 // Network trouble is not an answer: leave it uncached and ask again while
@@ -439,6 +470,52 @@ public final class LyricsEngine {
                 self.loadLyrics(for: track, attempt: attempt + 1)
             }
         }
+    }
+
+    private func remember(_ document: LyricsDocument?, for trackID: String) {
+        if cache.count >= 200 { cache.removeAll(keepingCapacity: true) }
+        cache[trackID] = document
+    }
+
+    /// With the song that plays, about a quarter of an hour: longer than iOS usually takes to run a
+    /// widget refresh asked for in the background.
+    static let upNextCount = 3
+
+    /// Once per song, asks Spotify what comes next and looks those lyrics up. The widgets run into
+    /// the next songs by themselves (`LyricsSnapshot.upNext`), and every screen has the lyrics the
+    /// moment a song starts.
+    private func loadUpNext() {
+        guard isPlaying, let track, upNextAskedFor != track.id, let source = spotify as? UpNextSource else { return }
+        upNextAskedFor = track.id
+        upNextTask?.cancel()
+        upNextTask = Task { [weak self, lyricsSource] in
+            // Refused, or no network: the next song asks again.
+            guard let queue = try? await source.upNext() else { return }
+            var songs: [UpNextSong] = []
+            for next in queue.prefix(Self.upNextCount) {
+                do {
+                    let document: LyricsDocument?
+                    if let cached = self?.cache[next.id] {
+                        document = cached
+                    } else {
+                        document = try await lyricsSource.lyrics(for: next)
+                        self?.remember(document, for: next.id)
+                    }
+                    songs.append(UpNextSong(track: next, document: document))
+                } catch {
+                    break // No network is not "no lyrics": the list ends there.
+                }
+            }
+            guard let self, !Task.isCancelled, self.track?.id == track.id, songs != self.upNext else { return }
+            self.upNext = songs
+            self.notify(.upNext)
+        }
+    }
+
+    private func forgetUpNext() {
+        upNextTask?.cancel()
+        upNextAskedFor = nil
+        upNext = []
     }
 
     private func setDocument(_ document: LyricsDocument?, for trackID: String) {

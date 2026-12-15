@@ -41,6 +41,19 @@ public protocol NowPlayingSource: Sendable {
     func currentlyPlaying() async throws -> NowPlaying?
 }
 
+/// Anything that can say what plays after the current song: Spotify's queue, or the demo.
+public protocol UpNextSource: Sendable {
+    /// In order, up to the first item that is not a song.
+    func upNext() async throws -> [SpotifyTrack]
+}
+
+/// A song that has not started, with its lyrics already looked up.
+public struct UpNextSong: Hashable, Sendable {
+    public var track: SpotifyTrack
+    /// Nil when the song has none.
+    public var document: LyricsDocument?
+}
+
 public protocol AccessTokenProvider: Sendable {
     func accessToken() async throws -> String
     /// Called when Spotify rejected the current token (401) although it had not expired
@@ -73,7 +86,18 @@ public struct SpotifyClient: NowPlayingSource {
 
     /// Returns nil when nothing is playing or the item is not a track (ads, episodes).
     public func currentlyPlaying() async throws -> NowPlaying? {
-        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/me/player")!)
+        guard let answer = try await get("me/player") else { return nil }
+        let rtt = Int(answer.finished.timeIntervalSince(answer.started) * 1000)
+        syncLog.notice("RTT \(rtt)")
+        let midpoint = answer.started.addingTimeInterval(answer.finished.timeIntervalSince(answer.started) / 2)
+        var result = try Self.decode(answer.data, sampledAt: midpoint)
+        result?.rttMs = rtt
+        return result
+    }
+
+    /// Nil when Spotify has nothing to say (204).
+    private func get(_ path: String) async throws -> (data: Data, started: Date, finished: Date)? {
+        var request = URLRequest(url: URL(string: "https://api.spotify.com/v1/\(path)")!)
         request.setValue("Bearer \(try await tokens.accessToken())", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 8
 
@@ -83,7 +107,7 @@ public struct SpotifyClient: NowPlayingSource {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
 
         switch status {
-        case 200: break
+        case 200: return (data, started, finished)
         case 204: return nil
         case 401:
             await tokens.invalidateAccessToken()
@@ -93,35 +117,39 @@ public struct SpotifyClient: NowPlayingSource {
             throw SpotifyError.rateLimited(retryAfter: retry)
         default: throw SpotifyError.http(status)
         }
-
-        let midpoint = started.addingTimeInterval(finished.timeIntervalSince(started) / 2)
-        let rtt = Int(finished.timeIntervalSince(started) * 1000)
-        syncLog.notice("RTT \(rtt)")
-        var result = try Self.decode(data, sampledAt: midpoint)
-        result?.rttMs = rtt
-        return result
     }
 
     static func decode(_ data: Data, sampledAt: Date) throws -> NowPlaying? {
         let payload = try JSONDecoder().decode(CurrentlyPlayingPayload.self, from: data)
-        guard let item = payload.item, payload.currently_playing_type == "track", let id = item.id else { return nil }
-        let track = SpotifyTrack(
-            id: id,
-            name: item.name,
-            artists: item.artists.map(\.name),
-            album: item.album?.name ?? "",
-            artworkURL: item.album?.images.first.flatMap { URL(string: $0.url) },
-            durationMs: item.duration_ms
-        )
+        guard payload.currently_playing_type == "track", let track = payload.item?.track else { return nil }
         let sample = PlaybackSample(
-            trackID: id,
+            trackID: track.id,
             progressMs: payload.progress_ms ?? 0,
-            durationMs: item.duration_ms,
+            durationMs: track.durationMs,
             isPlaying: payload.is_playing,
             sampledAt: sampledAt
         )
         return NowPlaying(track: track, sample: sample, deviceType: payload.device?.type)
     }
+}
+
+extension SpotifyClient: UpNextSource {
+    /// Spotify's queue (`/v1/me/player/queue`, the scope the app already has). An episode or a local
+    /// file ends the list: there are no lyrics to look up for it.
+    public func upNext() async throws -> [SpotifyTrack] {
+        guard let answer = try await get("me/player/queue") else { return [] }
+        let queue = try JSONDecoder().decode(QueuePayload.self, from: answer.data).queue.map { $0.item?.track }
+        return queue.prefix { $0 != nil }.compactMap { $0 }
+    }
+}
+
+struct QueuePayload: Decodable {
+    /// An episode has other fields than a song.
+    struct Entry: Decodable {
+        let item: CurrentlyPlayingPayload.Item?
+        init(from decoder: Decoder) throws { item = try? CurrentlyPlayingPayload.Item(from: decoder) }
+    }
+    let queue: [Entry]
 }
 
 // Field names follow the Web API response. The playback state is the currently-playing
@@ -141,6 +169,20 @@ struct CurrentlyPlayingPayload: Decodable {
         let duration_ms: Int
         let artists: [Artist]
         let album: Album?
+
+        /// Nil for a local file, which has no ID.
+        var track: SpotifyTrack? {
+            id.map {
+                SpotifyTrack(
+                    id: $0,
+                    name: name,
+                    artists: artists.map(\.name),
+                    album: album?.name ?? "",
+                    artworkURL: album?.images.first.flatMap { URL(string: $0.url) },
+                    durationMs: duration_ms
+                )
+            }
+        }
     }
     let progress_ms: Int?
     let is_playing: Bool

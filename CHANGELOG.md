@@ -52,6 +52,13 @@ and this project adheres to
 
 ### Fixed
 
+- Widgets showed an earlier song for minutes after the song changed, because
+  in the background iOS refreshes them when it sees fit. They now carry the
+  next three songs of the Spotify queue, with their lyrics, and change song by
+  themselves. A skip, a pause or a seek still needs a refresh from iOS: to get
+  those right away, turn on WidgetKit Developer Mode under Settings, Developer.
+- A song could start without its lyrics while they were looked up. Those of the
+  next three songs are now looked up ahead of time.
 - Long lines came out cut on the CarPlay dashboard. The card now shows the line
   being sung whole, and leaves out the song's name, then the next line, when
   they do not fit under it.

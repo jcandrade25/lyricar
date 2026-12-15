@@ -97,8 +97,9 @@ since Lyricar plays no audio itself.
 
 ### 7. Widget reload budget (S)
 
-WidgetKit grants roughly 40 to 70 background reloads a day. A long session with many skips can
-use them up, and the widget then shows the previous song until iOS allows the next reload.
+WidgetKit grants roughly 40 to 70 background reloads a day. Widgets run into the next three songs
+by themselves, but a long session with many skips can use the reloads up, and the widget then shows
+the wrong song until iOS allows the next one.
 
 - Count reloads per day in the diagnostics log.
 - Coalesce reloads during a burst of skips, so five skips in ten seconds cost one reload.
