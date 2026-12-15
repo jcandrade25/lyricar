@@ -60,8 +60,13 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
     func start(showingActivity: Bool) {
         wanted = true
         self.showingActivity = showingActivity
-        guard !isRunning else { return }
         let inFront = UIApplication.shared.applicationState != .background
+        guard !isRunning else {
+            // Started behind the Live Activity: in front, the app can hold a session of its own,
+            // which outlives an activity the user swipes away.
+            if inFront, backgroundSession == nil { backgroundSession = CLBackgroundActivitySession() }
+            return
+        }
         switch manager.authorizationStatus {
         case .notDetermined:
             guard inFront else { return wait("LOCATION permission request waits for the foreground") }
