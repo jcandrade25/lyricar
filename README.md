@@ -181,7 +181,7 @@ Widget buttons work even when Lyricar is not running: the command handler is reg
 
 ### Lyrics on their own when you get in the car
 
-Lyricar has a Shortcuts action, **Show Lyrics**, that puts the Live Activity up without opening the app. In the Shortcuts app: Automation, new automation, CarPlay, Connects, Run Immediately, and add Show Lyrics. iOS runs it with the phone locked, which it does not do with an action that opens an app. If there is no music yet the card says "Waiting for Spotify" and changes to the lyrics when a song plays; without music for ten minutes it goes away.
+Lyricar has a Shortcuts action, **Show Lyrics**, that puts the Live Activity up without opening the app. In the Shortcuts app: Automation, new automation, CarPlay, Connects, Run Immediately, and add Show Lyrics. iOS runs it with the phone locked, which it does not do with an action that opens an app. If there is no music yet the card says "Waiting for Spotify" and changes to the lyrics when a song plays. It goes away ten minutes after the phone is out of the car and the music has stopped.
 
 If nothing shows, check Settings, Apps, Lyricar, Live Activities. While that switch is off iOS refuses every Live Activity, and Lyricar says so on its main screen.
 
@@ -193,7 +193,7 @@ iOS suspends a backgrounded app within seconds, which would freeze the Live Acti
 - Ten minutes after the last of those, checked once a minute, Lyricar goes to sleep: no polling, no keep-alive, no location, and the Live Activity ends. Nothing runs until you open the app again or run Show Lyrics: iOS lets an app start a Live Activity only in front or while one of its Shortcuts actions runs, never later, when the music starts.
 - It restarts after an audio route change (CarPlay, Bluetooth), an interruption (call, Siri, alarm) and a media services reset. A 10 s watchdog catches silent stops and retries failed starts.
 - Staying alive is not enough for the Live Activity: iOS refuses its updates from a process that is "only playing background media" (liveactivitiesd, iOS 27). While the Live Activity is on and Lyricar is in use, it also keeps a low-accuracy location session open, so the process is not only playing media and the updates go through. It asks for location permission once ("While Using the App"), never reads the position, and stops when Lyricar goes to sleep. iOS relaunches an app that was closed with a location session running and keeps the session if the app takes it over; Lyricar ends it at launch instead and stays asleep until you open it, so closing the app turns location off.
-- The Live Activity notices when iOS ends it (8 hour limit) or it is swiped away, and is requested again the next time the app is in front.
+- The Live Activity notices when iOS ends it (8 hour limit) or it is swiped away, and is requested again the next time the app is in front or Show Lyrics runs.
 - In the background, the tick sleeps until the next line instead of running at 10 Hz.
 
 App Review rejects silent-audio keep-alives. A store build would need ActivityKit push updates from a server instead. To check the behavior on a real phone:

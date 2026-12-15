@@ -88,7 +88,7 @@ landing                   static site for lyricar.adatepe.dev
 - **A Live Activity starts only in front or inside a Shortcuts action.** Any other request from
   the background fails, and iOS refuses all of them while its Live Activities switch is off for
   the app. So the activity goes up before there is a song (`ActivityCard.waiting`),
-  `LiveActivityController.start()` is called from `ShowLyricsIntent` alone, and the phone screen
+  `LiveActivityController.start()` is for the Show Lyrics action alone, and the phone screen
   says when the switch is off. On 13 Dec 2026 all three went wrong in one day and no drive had
   lyrics on the dashboard. The engine sets its status before it announces a song or its lyrics:
   the activity reads it right then.
