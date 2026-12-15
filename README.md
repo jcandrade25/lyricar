@@ -114,6 +114,8 @@ CarPlay apps outside navigation are template-only, and every category needs an e
 
 On the dashboard, iOS 26 only offers the small widget size. Put **Lyric Line** and **Up Next** side by side to read ahead; both switch to a dashboard layout on CarPlay. **Remote** adds buttons that are tappable on touchscreen cars.
 
+The Live Activity takes the slot under Now Playing, which it shares with calendar suggestions and home controls: swipe sideways there for the others. If it never comes up, look at two switches in the car's own Settings app, **Suggestions** (under Siri & Suggestions) and **Live Activities**. With either one off there is no card.
+
 Reading lyrics while driving is a distraction. The CarPlay views are built to be glanced at, the way the system shows a song title; passengers get the full sheet on the phone.
 
 ## Styles
@@ -225,6 +227,16 @@ xcodebuild test -project Lyricar.xcodeproj -scheme Lyricar \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
   -only-testing:LyricarUITests -resultBundlePath build/tour.xcresult
 ```
+
+The Live Activity on the dashboard of a simulated car, with the phone locked and nothing to click:
+
+```sh
+xcodebuild build -project Lyricar.xcodeproj -scheme Lyricar \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build
+scripts/carplay-dashboard.sh   # pictures in build/carplay; fails when no card comes up or it stands still
+```
+
+No Mac is needed: the `carplay` workflow runs it on GitHub whenever the card or a style changes, in about a quarter of an hour, and keeps the pictures for three days.
 
 `WidgetTourTests` taps SpringBoard by its German labels ("Bearbeiten", "hinzufügen"); on an English Simulator adjust them. Widget and Live Activity button tests need a team-signed Simulator build: run `scripts/sign-simulator-build.sh` after `build-for-testing`, then `test-without-building`. CarPlay tests use the normal ad-hoc build.
 

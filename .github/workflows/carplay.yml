@@ -1,0 +1,78 @@
+# Lyricar's Live Activity on the dashboard of a simulated car, with pictures.
+#
+# Runs scripts/carplay-dashboard.sh when the card, the styles or the check
+# itself change, and by hand on any branch once this file is on main:
+#   gh workflow run carplay --ref <branch>
+# It takes about a quarter of an hour. The artifact "carplay" has the pictures
+# of both screens, what CarPlay logged and Lyricar's diagnostics, for three days.
+#
+# Only on the Intel runner: the script has never run on GitHub's arm64 Macs.
+#
+# Actions are pinned to full commit SHAs, as in ci.yml.
+name: carplay
+
+on:
+  push:
+    paths:
+      - .github/workflows/carplay.yml
+      - Lyricar/Services/LiveActivityController.swift
+      - LyricarWidgets/LyricLiveActivity.swift
+      - Shared/**
+      - scripts/carplay*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carplay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    name: Card on the CarPlay dashboard
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Homebrew compiles XcodeGen on an Intel Mac, which takes nine minutes.
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Local configuration from the example
+        run: cp Config/Local.xcconfig.example Config/Local.xcconfig
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      # Before the Simulator starts: the two together take four times longer.
+      - name: Build for the Simulator
+        run: |
+          xcodebuild \
+            -project Lyricar.xcodeproj \
+            -scheme Lyricar \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            -derivedDataPath build \
+            ARCHS="$(uname -m)" \
+            build
+
+      - name: Look for the card on the dashboard
+        run: |
+          mkdir -p build/carplay
+          scripts/carplay-dashboard.sh build/carplay 2>&1 | tee build/carplay/steps.txt
+          exit "${PIPESTATUS[0]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: carplay
+          path: build/carplay
+          retention-days: 3

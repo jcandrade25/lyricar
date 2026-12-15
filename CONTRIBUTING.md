@@ -94,6 +94,11 @@ xcodebuild test -project Lyricar.xcodeproj -scheme Lyricar \
 The widget and Live Activity button tests need a team-signed Simulator build;
 see the README for `scripts/sign-simulator-build.sh`.
 
+`scripts/carplay-dashboard.sh` takes pictures of the Live Activity on the
+dashboard of a simulated car. The `carplay` workflow runs it on GitHub whenever
+the card or a style changes, so it also works without a Mac: push the branch and
+download the `carplay` artifact.
+
 CI runs `swift test` and the Simulator build on every push and pull request to
 `main`. Run both before you open a pull request. A pull request that fails CI
 on the first push is not a problem, but it does cost a round trip.

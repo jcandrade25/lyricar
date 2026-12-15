@@ -29,11 +29,13 @@ xcodebuild -project Lyricar.xcodeproj -scheme Lyricar \
 | `swift test` in `Packages/LyricsKit` | parser, clock, line lookup, widget timeline, Spotify decoding, LRCLIB fallback, sync precision, background recovery, when to sleep, the demo song |
 | `xcodebuild ... build` | the app, the widget extension and CarPlay compile for the Simulator |
 | `xcodebuild test ... -only-testing:LyricarUITests` | CarPlay, widget and widget-button tours with screenshots; needs CarPlay and External Displays on in the Simulator, a German Simulator for `WidgetTourTests`, and `scripts/sign-simulator-build.sh` for the button tests |
+| `scripts/carplay-dashboard.sh` | the Live Activity comes up on the dashboard of a simulated car and follows the song while the phone is locked; look at its pictures after any change to the card |
 | `scripts/pull-diagnostics.sh` | on a real iPhone: poll gaps while locked and every keep-alive event |
 | `scripts/check_liveactivity_log.py capture.txt` | on a real iPhone: iOS accepted every Live Activity update in a system log captured while locked (none refused as "only playing background media") |
 
-CI (`.github/workflows/ci.yml`) runs the first two on every push and pull request. The UI tours
-and the device diagnostics are manual.
+CI (`.github/workflows/ci.yml`) runs the first two on every push and pull request.
+`.github/workflows/carplay.yml` runs the simulated car when the card, a style or the check itself
+changes. The UI tours and the device diagnostics are manual.
 
 Launch arguments for Debug builds (the app reads them inside `#if DEBUG`, so Release ignores
 them):

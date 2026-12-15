@@ -57,7 +57,8 @@ tours only run on a German Simulator and stay out of CI.
 
 - Look up SpringBoard's labels for the Simulator's locale, or find elements by identifier
   where SpringBoard offers one.
-- Script the CarPlay and External Displays setup so a fresh Simulator needs no clicks.
+- Reuse the CarPlay setup of `scripts/carplay-dashboard.sh`, so a fresh Simulator needs no
+  clicks.
 
 Done when: the tours pass on an English and a German Simulator from one command.
 
