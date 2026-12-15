@@ -52,6 +52,9 @@ and this project adheres to
 
 ### Fixed
 
+- Long lines came out cut on the CarPlay dashboard. The card now shows the line
+  being sung whole, and leaves out the song's name, then the next line, when
+  they do not fit under it.
 - On a song without lyrics the Live Activity said "Finding lyrics" until the
   song ended; it now says there are none. When the music ended it kept the last
   line on screen; it now waits for the next song.

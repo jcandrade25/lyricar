@@ -14,33 +14,7 @@ struct LyricActivityView: View {
         let theme = state.theme
         switch family {
         case .small:
-            // CarPlay and the Watch Smart Stack: the line, nothing else.
-            VStack(alignment: .leading, spacing: 4) {
-                Text(state.currentLine)
-                    .font(theme.lyric(16))
-                    .foregroundStyle(theme.ink)
-                    .shadow(color: theme.glow, radius: 4)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                if let next = state.nextLine {
-                    Text(next)
-                        .font(theme.lyric(12))
-                        .foregroundStyle(theme.dim)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                HStack(spacing: 4) {
-                    if StripeMark.has(theme) {
-                        StripeMark(theme: theme, height: 9)
-                    }
-                    Text(theme.uppercaseLabels ? state.trackName.uppercased() : state.trackName)
-                        .font(theme.label(11))
-                        .foregroundStyle(theme.accent)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
+            SmallActivityView(state: state, theme: theme)
         default:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -71,6 +45,63 @@ struct LyricActivityView: View {
                 }
             }
             .padding(16)
+        }
+    }
+}
+
+/// The card on the CarPlay dashboard and in the Watch Smart Stack. The line being sung comes
+/// first, whole and at its full size. What does not fit under it stays out: first the song's
+/// name, which CarPlay already shows next to the card, then the next line. Only a line that
+/// needs more than three rows gets smaller.
+private struct SmallActivityView: View {
+    let state: LyricActivityAttributes.ContentState
+    let theme: LyricTheme
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 4) {
+                line
+                next
+                song
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                line
+                next
+            }
+            line
+                .lineLimit(3)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+    }
+
+    private var line: some View {
+        Text(state.currentLine)
+            .font(theme.lyric(16))
+            .foregroundStyle(theme.ink)
+            .shadow(color: theme.glow, radius: 4)
+    }
+
+    @ViewBuilder private var next: some View {
+        if let next = state.nextLine {
+            Text(next)
+                .font(theme.lyric(12))
+                .foregroundStyle(theme.dim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    private var song: some View {
+        HStack(spacing: 4) {
+            if StripeMark.has(theme) {
+                StripeMark(theme: theme, height: 9)
+            }
+            Text(theme.uppercaseLabels ? state.trackName.uppercased() : state.trackName)
+                .font(theme.label(11))
+                .foregroundStyle(theme.accent)
+                .lineLimit(1)
         }
     }
 }

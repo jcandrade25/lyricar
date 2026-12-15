@@ -49,6 +49,12 @@ enum StyleGallery {
                 trackStart: snapshot.trackStartDate, trackEnd: snapshot.trackEndDate,
                 pausedFraction: 0.18, themeRaw: theme.rawValue)
 
+            var longState = state
+            if let longest = lines.indices.max(by: { lines[$0].displayText.count < lines[$1].displayText.count }) {
+                longState.currentLine = lines[longest].displayText
+                longState.nextLine = longest + 1 < lines.count ? lines[longest + 1].displayText : nil
+            }
+
             let sheet = VStack(alignment: .leading, spacing: 18) {
                 Text("\(theme.displayName): \(theme.tagline)")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -72,7 +78,9 @@ enum StyleGallery {
                 HStack(alignment: .top, spacing: 18) {
                     tile(VerseWidgetView(entry: entry, familyOverride: .systemLarge), theme, 364, 382, "Verse L")
                     VStack(alignment: .leading, spacing: 18) {
-                        tile(LyricActivityView(state: state, isStale: false, familyOverride: .small), theme, 200, 100, "CarPlay activity")
+                        // 169.5 x 78 inside: its size on an 800 x 480 car screen.
+                        tile(LyricActivityView(state: state, isStale: false, familyOverride: .small), theme, 197.5, 106, "CarPlay activity")
+                        tile(LyricActivityView(state: longState, isStale: false, familyOverride: .small), theme, 197.5, 106, "CarPlay activity, longest line")
                         tile(LyricCard(theme: theme, trackName: track.name, artist: track.artistLine, previous: nil,
                                        current: current, next: next), theme, 300, 170, "CarPlay stage")
                     }
