@@ -145,15 +145,6 @@ final class BackgroundKeepAlive {
         report("KEEPALIVE stopped")
     }
 
-    /// Returns once the silence plays, or at `deadline`. For an action running in the
-    /// background: iOS may suspend the app when it returns, and while a car connects the first
-    /// starts fail (four failures and ten seconds on 13 Dec 2026).
-    func waitUntilRunning(until deadline: ContinuousClock.Instant) async {
-        while wanted, !isRunning, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-    }
-
     /// The engine can also stop without any notification. Checked every 10 s, which is
     /// also the retry cadence after a failed start.
     private func startWatchdog() {

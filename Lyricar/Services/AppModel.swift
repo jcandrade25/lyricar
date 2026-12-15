@@ -125,14 +125,14 @@ final class AppModel {
     /// while the action runs, so the card goes up first, waiting for a song if there is none.
     /// Location and the keep-alive follow, because the card alone does not keep the app running.
     func showLyrics() async throws {
-        // iOS gives an action about 30 s in the background.
-        let deadline = ContinuousClock.now + .seconds(20)
+        let began = Date()
         await restoreTask?.value
         Diagnostics.record("INTENT show lyrics connected=\(isConnected) awake=\(isAwake == true) activity=\(liveActivity.isShowing)",
                            keepAlive: keepAlive.isRunning)
         guard isConnected else { throw ShowLyricsError.signedOut }
         setActivitiesAllowed(liveActivity.areActivitiesAllowed)
         guard activitiesAllowed else { throw ShowLyricsError.activitiesOff }
+        engine.forgetOldSong()
         do {
             try liveActivity.start()
         } catch {
@@ -140,10 +140,13 @@ final class AppModel {
         }
         liveness.lyricsRequested(at: Date())
         liveActivityOn = true
-        // iOS may suspend the app as soon as the action returns: not before Spotify answered and
-        // the silence plays.
-        await engine.pollOnce()
-        await keepAlive.waitUntilRunning(until: deadline)
+        // iOS may suspend the app as soon as the action returns, and gives it about 30 s: hold it
+        // until Spotify answers and the silence plays. While a car connects that takes a while:
+        // the audio failed four times in ten seconds on 13 Dec 2026.
+        while Date().timeIntervalSince(began) < 20, !Task.isCancelled,
+              !(keepAlive.isRunning && engine.answeredAt.map { $0 > began } == true) {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
         Diagnostics.record("INTENT show lyrics done activity=\(liveActivity.isShowing) \(location.status)",
                            keepAlive: keepAlive.isRunning)
     }

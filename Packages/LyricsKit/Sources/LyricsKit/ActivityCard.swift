@@ -17,6 +17,10 @@ extension LyricsEngine {
     /// hours old, and the next answer is about a second away.
     static let songIsCurrentFor: TimeInterval = 60
 
+    func songIsCurrent(at now: Date) -> Bool {
+        answeredAt.map { now.timeIntervalSince($0) < Self.songIsCurrentFor } ?? false
+    }
+
     /// The card for the activity on screen, or for a new one (never `.keep`: a request cannot
     /// wait for Spotify, which may not answer in a garage without signal).
     public func activityCard(isShowing: Bool, at now: Date = Date()) -> ActivityCard {
@@ -24,9 +28,6 @@ extension LyricsEngine {
             if track != nil { return .song }
             return status == .nothingPlaying ? .waiting : .keep
         }
-        let isCurrent = answeredAt.map { now.timeIntervalSince($0) < Self.songIsCurrentFor } ?? false
-        return track != nil && isCurrent ? .song : .waiting
+        return track != nil && songIsCurrent(at: now) ? .song : .waiting
     }
-
-    public func forgetOldSong(at now: Date = Date()) {}
 }

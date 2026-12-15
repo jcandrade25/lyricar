@@ -33,7 +33,7 @@ public final class LyricsEngine {
     /// tell music on this phone from music on a computer.
     @ObservationIgnored public private(set) var playbackDeviceType: String?
     /// When Spotify last answered, with a song or with none.
-    @ObservationIgnored private(set) var answeredAt: Date?
+    @ObservationIgnored public private(set) var answeredAt: Date?
 
     @ObservationIgnored private var spotify: NowPlayingSource?
     @ObservationIgnored private let lyricsSource: LRCLibClient
@@ -359,14 +359,7 @@ public final class LyricsEngine {
         playbackDeviceType = now?.deviceType
         answeredAt = Date()
         guard let now else {
-            if track != nil || status != .nothingPlaying {
-                track = nil
-                document = nil
-                currentIndex = nil
-                isPlaying = false
-                clock.reset()
-                notify(.track, with: .nothingPlaying)
-            }
+            if track != nil || status != .nothingPlaying { clearSong(now: .nothingPlaying) }
             return
         }
 
@@ -400,6 +393,22 @@ public final class LyricsEngine {
             notify(.playState)
         }
         updateIndex()
+    }
+
+    /// Drops a song named too long ago to show (`songIsCurrentFor`). An app that wakes up after
+    /// hours knows nothing about the music until Spotify answers, which takes long without signal.
+    public func forgetOldSong(at now: Date = Date()) {
+        guard track != nil, !songIsCurrent(at: now) else { return }
+        clearSong(now: .idle)
+    }
+
+    private func clearSong(now status: Status) {
+        track = nil
+        document = nil
+        currentIndex = nil
+        isPlaying = false
+        clock.reset()
+        notify(.track, with: status)
     }
 
     /// Waits before each retry of a lyrics lookup that failed on the network.
