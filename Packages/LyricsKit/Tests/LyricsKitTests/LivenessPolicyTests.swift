@@ -154,6 +154,44 @@ import Testing
         #expect(decision.pollsFast)
     }
 
+    // MARK: Asked for without opening the app
+
+    /// The Show Lyrics action runs from a Shortcuts automation such as "CarPlay connects", with
+    /// the phone locked and often before the music. Nothing else says the app is in use then.
+    @Test func askingForTheLyricsWakesItWithThePhoneLockedAndNothingPlaying() {
+        var policy = LivenessPolicy()
+        #expect(policy.evaluate(signals(), at: at(0)) == asleep)
+        policy.lyricsRequested(at: at(1))
+        let decision = policy.evaluate(signals(), at: at(2))
+        #expect(decision.awake)
+        #expect(decision.keepAlive)
+        #expect(decision.location)
+        #expect(!decision.pollsFast)
+    }
+
+    @Test func aRequestCountsAsTenMinutesOfUse() {
+        var policy = LivenessPolicy()
+        policy.lyricsRequested(at: at(0))
+        #expect(policy.evaluate(signals(), at: at(599)).awake)
+        #expect(policy.evaluate(signals(), at: at(600)) == asleep)
+    }
+
+    /// Asking for the lyrics is the user's doing, like opening the app: a process that iOS
+    /// relaunched for a leftover location session must not ignore it.
+    @Test func aRequestEndsTheHoldAfterALocationRelaunch() {
+        var policy = LivenessPolicy()
+        policy.holdUntilForeground()
+        policy.lyricsRequested(at: at(0))
+        let decision = policy.evaluate(signals(carAudio: true), at: at(1))
+        #expect(decision.awake && decision.keepAlive && decision.location)
+    }
+
+    @Test func aRequestWhileSignedOutRunsNothing() {
+        var policy = LivenessPolicy()
+        policy.lyricsRequested(at: at(0))
+        #expect(policy.evaluate(signals(connected: false), at: at(1)) == asleep)
+    }
+
     // MARK: Settings and sign-in
 
     @Test func locationRunsOnlyForTheLiveActivity() {

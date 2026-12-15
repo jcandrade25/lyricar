@@ -70,6 +70,8 @@ public struct LivenessPolicy: Sendable {
         isHeldUntilForeground = true
     }
 
+    public mutating func lyricsRequested(at now: Date) {}
+
     /// The decision for these signals at `now`, remembering activity for later calls.
     public mutating func evaluate(_ signals: Signals, at now: Date) -> Decision {
         if signals.phoneActive || signals.carPlayConnected { isHeldUntilForeground = false }
