@@ -24,8 +24,6 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
     private(set) var isRunning = false
     private var wanted = false
     private var showingActivity = false
-    /// iOS denied a start behind the Live Activity: the next one waits for the app to be in front.
-    private var deniedInBackground = false
     /// One line per waiting reason per start, not one per liveness check.
     private var lastWaitReport: String?
     private var sawFirstFix = false
@@ -64,16 +62,13 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
         self.showingActivity = showingActivity
         guard !isRunning else { return }
         let inFront = UIApplication.shared.applicationState != .background
-        if inFront { deniedInBackground = false }
         switch manager.authorizationStatus {
         case .notDetermined:
             guard inFront else { return wait("LOCATION permission request waits for the foreground") }
             report("LOCATION asking for permission")
             manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
-            guard inFront || (showingActivity && !deniedInBackground) else {
-                return wait("LOCATION start waits for the foreground")
-            }
+            guard inFront || showingActivity else { return wait("LOCATION start waits for the foreground") }
             begin(inFront: inFront)
         default:
             wait("LOCATION not allowed auth=\(Self.describe(manager.authorizationStatus)), Live Activity updates stop in the background")
@@ -151,11 +146,9 @@ final class LocationKeepAlive: NSObject, CLLocationManagerDelegate {
             // kCLErrorLocationUnknown (0) is transient and the session keeps running.
             guard code != CLError.Code.locationUnknown.rawValue else { return }
             report("LOCATION error code=\(code)")
-            // Started behind the Live Activity and denied: iOS did not count it as use.
-            if code == CLError.Code.denied.rawValue, isRunning, backgroundSession == nil {
-                end()
-                deniedInBackground = true
-            }
+            // Started behind the Live Activity and denied: iOS does not count it as use, or not
+            // yet. Stopped, the next liveness check tries again, a minute later at most.
+            if code == CLError.Code.denied.rawValue, isRunning, backgroundSession == nil { end() }
         }
     }
 

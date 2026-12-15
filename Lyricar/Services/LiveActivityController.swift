@@ -87,10 +87,9 @@ final class LiveActivityController {
 
     /// For the Show Lyrics action: an activity on screen when this returns, even with the app
     /// closed and the phone locked. Only while the action runs does iOS accept the request from
-    /// the background, so it does not wait for Spotify.
+    /// the background, so it does not wait for Spotify. The button is the caller's to turn on.
     func start() throws {
-        isEnabled = true
-        guard !isShowing else { return push() }
+        guard !isShowing else { return }
         do {
             try request()
         } catch {

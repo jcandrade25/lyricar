@@ -125,6 +125,8 @@ final class AppModel {
     /// while the action runs, so the card goes up first, waiting for a song if there is none.
     /// Location and the keep-alive follow, because the card alone does not keep the app running.
     func showLyrics() async throws {
+        // iOS gives an action about 30 s in the background.
+        let deadline = ContinuousClock.now + .seconds(20)
         await restoreTask?.value
         Diagnostics.record("INTENT show lyrics connected=\(isConnected) awake=\(isAwake == true) activity=\(liveActivity.isShowing)",
                            keepAlive: keepAlive.isRunning)
@@ -138,8 +140,12 @@ final class AppModel {
         }
         liveness.lyricsRequested(at: Date())
         liveActivityOn = true
-        // Not before Spotify answers: iOS may suspend the app as soon as the action returns.
+        // iOS may suspend the app as soon as the action returns: not before Spotify answered and
+        // the silence plays.
         await engine.pollOnce()
+        await keepAlive.waitUntilRunning(until: deadline)
+        Diagnostics.record("INTENT show lyrics done activity=\(liveActivity.isShowing) \(location.status)",
+                           keepAlive: keepAlive.isRunning)
     }
 
     /// False until the phone scene says it is in front. A background launch (a widget button,
