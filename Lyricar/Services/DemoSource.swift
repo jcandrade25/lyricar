@@ -13,9 +13,9 @@ import LyricsKit
 /// `-LyricarDemoSilence <seconds>` how long nothing plays before it does.
 final class DemoSource: NowPlayingSource, PlayerControlling, @unchecked Sendable {
     /// Wall-clock moment the fake track was at 0 ms; commands move it like Spotify would.
-    private var started = Date().addingTimeInterval(-(Double(UserDefaults.standard.string(forKey: "LyricarDemoStart") ?? "") ?? 34))
+    private var started: Date
     private var pausedAt: Int?
-    private let silentUntil = Date().addingTimeInterval(Double(UserDefaults.standard.string(forKey: "LyricarDemoSilence") ?? "") ?? 0)
+    private let silentUntil: Date
     let track = DemoSource.playsSong ? DemoSong.track : SpotifyTrack(
         id: "demo-midnight-city",
         name: "Midnight City",
@@ -24,6 +24,12 @@ final class DemoSource: NowPlayingSource, PlayerControlling, @unchecked Sendable
         artworkURL: nil,
         durationMs: 241_000
     )
+
+    init() {
+        func seconds(_ key: String) -> Double? { UserDefaults.standard.string(forKey: key).flatMap(Double.init) }
+        silentUntil = Date().addingTimeInterval(seconds("LyricarDemoSilence") ?? 0)
+        started = silentUntil.addingTimeInterval(-(seconds("LyricarDemoStart") ?? 34))
+    }
 
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-LyricarDemo") }
     /// Only together with `-LyricarDemo`: alone it would hand a real Spotify session a lyrics
