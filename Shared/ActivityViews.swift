@@ -48,6 +48,11 @@ struct LyricActivityView: View {
                     IntentTransport(theme: theme, isPlaying: state.isPlaying)
                 }
             }
+        .overlay(alignment: .topTrailing) {
+            Text(timerInterval: state.trackStart...state.trackEnd, countsDown: false)
+                .font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.yellow)
+                .multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing)
+        }
             .padding(16)
         }
     }
@@ -80,6 +85,11 @@ private struct SmallActivityView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            Text(timerInterval: state.trackStart...state.trackEnd, countsDown: false)
+                .font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(.yellow)
+                .multilineTextAlignment(.trailing).frame(width: 44, alignment: .trailing)
+        }
         .padding(10)
     }
 

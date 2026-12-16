@@ -1,0 +1,45 @@
+name: ios-27
+on:
+  push:
+    branches: [probe/ios-27]
+permissions:
+  contents: read
+concurrency:
+  group: ios-27
+  cancel-in-progress: true
+jobs:
+  trial:
+    name: car
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          sw_vers; uname -m; xcodebuild -version
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: cp Config/Local.xcconfig.example Config/Local.xcconfig
+      - run: xcodegen generate
+      - name: Build for the Simulator
+        run: |
+          xcodebuild -project Lyricar.xcodeproj -scheme Lyricar -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug -derivedDataPath build ARCHS="$(uname -m)" build
+      - run: bash scripts/prepare27.sh
+      - name: The card in the car
+        timeout-minutes: 26
+        run: |
+          mkdir -p out/car
+          bash scripts/car27.sh out/car > out/car/steps.txt 2>&1; result=$?; cat out/car/steps.txt; exit $result
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios27-car
+          path: out/car
+          retention-days: 3
