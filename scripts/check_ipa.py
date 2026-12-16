@@ -124,10 +124,13 @@ def _read_plist(archive: zipfile.ZipFile, path: str, problems: list[str]) -> dic
 
 
 def _check_bundle(plist: dict, bundle_dir: str, path: str, names: set[str], problems: list[str]) -> None:
-    """Problems every bundle can have: a missing executable and unresolved build settings."""
+    """Problems every bundle can have: a missing executable or font and unresolved build settings."""
     executable = plist.get("CFBundleExecutable")
     if not (isinstance(executable, str) and bundle_dir + executable in names):
         problems.append(f"{path}: CFBundleExecutable {executable!r} is not in the bundle")
+    for font in plist.get("UIAppFonts", []):
+        if bundle_dir + font not in names:  # without LyricarStep.ttf the card in a car shows no line
+            problems.append(f"{path}: the font {font!r} is not in the bundle")
     for text in _strings(plist):
         if "$(" in text:
             problems.append(f"{path}: unresolved build setting in {text!r}")

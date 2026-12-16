@@ -61,8 +61,8 @@ No Spotify developer app yet? Run the Simulator with the `-LyricarDemo` launch a
 | Surface | Views | Updates |
 |---|---|---|
 | iPhone app | Karaoke (full sheet, current line pinned in the upper third), Focus (one huge line plus the next), Verse (widget layout at phone size) | 10 Hz local clock, Spotify polled every 1 s (3 s in the background or behind a Live Activity) |
-| Lock Screen and Dynamic Island | Live Activity: Lock Screen banner, Dynamic Island compact, expanded and minimal, and the `.small` family that iOS 26 shows on the CarPlay dashboard and the Watch Smart Stack | Every line change; the progress bar animates on its own via `ProgressView(timerInterval:)` |
-| Widgets | Lyric Line, Up Next, Remote (previous, play/pause, next), Verse, Gauge, in Home Screen and Lock Screen sizes | No app wake-ups: the widget gets the timed sheets of this song and the next three and schedules one timeline entry per line |
+| Lock Screen and Dynamic Island | Live Activity: Lock Screen banner, Dynamic Island compact, expanded and minimal, and the `.small` family that iOS 26 shows on the CarPlay dashboard and the Watch Smart Stack | Every line change. In a car the card goes through the next lines by itself and gets four or five updates a song; the progress bar animates on its own via `ProgressView(timerInterval:)` |
+| Widgets | Lyric Line, Up Next, Remote (previous, play/pause, next), Verse, Gauge, in Home Screen and Lock Screen sizes | No app wake-ups: the widget gets the timed sheets of this song and the next five and schedules one timeline entry per line |
 | CarPlay | Karaoke (list windowed around the current line), Focus (current line, next as detail), Stage (style picker), Track (song, source, resync, controls) | Same engine, pushed on every line change |
 
 Also: tap any line to jump the song there, previous/play/next everywhere, a per-track "lyrics are late / early" nudge in 0.25 s steps, and fourteen styles chosen app-wide or per widget.
@@ -137,7 +137,7 @@ Reading lyrics while driving is a distraction. The CarPlay views are built to be
 | Sunset | Expanded black type on a coral to violet dusk gradient |
 | Glacier | Ice teal with a soft glow, Barlow SemiBold |
 
-Every style and widget size is rendered for review by the `-LyricarRenderGallery` launch argument (with `-LyricarDemo -LyricarDemoSong`, as here); the results are in [`docs/screens/styles`](docs/screens/styles). Fonts are Barlow and Barlow Condensed under the SIL Open Font License (`Shared/Fonts`).
+Every style and widget size is rendered for review by the `-LyricarRenderGallery` launch argument (with `-LyricarDemo -LyricarDemoSong`, as here); the results are in [`docs/screens/styles`](docs/screens/styles). Fonts are Barlow and Barlow Condensed under the SIL Open Font License (`Shared/Fonts`). `LyricarStep.ttf` is not for text: it is how the Live Activity changes lines by itself (`scripts/make_step_font.py`).
 
 <img src="https://raw.githubusercontent.com/noluyorAbi/lyricar/main/docs/screens/styles/midnight.png" width="49%" alt="Midnight style: widgets, Lock Screen Live Activity, CarPlay dashboard widgets and CarPlay stage card">
 <img src="https://raw.githubusercontent.com/noluyorAbi/lyricar/main/docs/screens/styles/motorsport.png" width="49%" alt="Motorsport style: widgets, Lock Screen Live Activity, CarPlay dashboard widgets and CarPlay stage card">
@@ -170,15 +170,17 @@ Measured causes of drift and what fixed them:
 | The old song's last line lingered after a track ended | Extra poll at the predicted end of the track |
 | A poll already in flight undid a tap on pause or seek | After a command, polls that predate or contradict it are ignored for 1.5 s; the clock moves on the tap |
 | Returning to the app showed stale state | Immediate poll when the app becomes active |
-| Songs with more than 60 lines froze the widget on line 60 | Timelines hold 200 lines and ask for a fresh one after the last entry |
+| Songs with more than 60 lines froze the widget on line 60 | Timelines hold 300 lines and ask for a fresh one after the last entry |
 | A denied widget reload left the old song on the tile | Each timeline asks again 2 s after its last song ends and reads the snapshot the app saved anyway |
-| iOS ran a widget reload minutes after the song changed, or ran it before the lyrics were in and held the next | The timeline carries the next three songs of the Spotify queue, with their lyrics, and runs into them by itself; the app asks for one reload per change, once the lyrics are there |
+| iOS ran a widget reload minutes after the song changed, or ran it before the lyrics were in and held the next | The timeline carries the next five songs of the Spotify queue (a song on repeat, five times), with their lyrics, and runs into them by itself; for a song that is not among them the app asks once, when its lyrics are there |
+| In CarPlay iOS runs one reload every five minutes for a widget on screen, and the app spent it on every song change and every clock correction of 0.3 s, so a skipped song waited minutes | The app asks only when the widget is wrong by a second or more or about to run out of songs: one reload every four songs while a playlist plays on, and the turn is free for a skip |
+| iOS publishes 240 updates an hour for a Live Activity, then one every 15 s: an update per line spent them in twenty minutes and the lyrics fell behind | In a car each update carries the next twelve lines and when each one starts, and the card shows them at their moment by itself, also with Lyricar closed. Elsewhere it does so once an hour has had 200 updates |
 | A token Spotify revoked early was reused until its local expiry | A 401 invalidates it, the next poll refreshes |
 | A lyrics lookup that hit a dead network on wake showed "No lyrics" for the whole song | Retried after 2, 5 and 10 s while the track plays |
 | A locked phone with a Live Activity polled every second for hours and got a 98 minute rate limit, so lyrics froze | 1 s only while the phone or CarPlay shows lyrics, 3 s behind the lock screen, plus the end-of-track poll; a 429 pauses polling for `Retry-After` and is logged |
 | A lyrics file timed for a different release | Per-track nudge on phone and CarPlay, remembered per track |
 
-Widgets have one limit no code removes: while Lyricar is in the background, iOS decides when a widget reload runs. In four and a half hours of music on an iPhone it ran 22 of the 270 the app asked for, nine minutes late. Widgets follow the lines of this song and the next three by themselves, so only a skip, a pause or a seek needs a reload. To get those right away too, turn on **WidgetKit Developer Mode** under Settings, Developer: iOS then leaves that budget out for apps signed for development, which is how Lyricar is installed. CarPlay's own Lyricar screens are not affected.
+While Lyricar is in the background, iOS rations widget reloads: in four and a half hours of music on an iPhone it ran 22 of the 270 the app asked for, nine minutes late. In CarPlay it runs one every five minutes for a widget on screen. Widgets follow the lines of this song and the next five by themselves, so only a skip, a pause or a seek needs a reload, and the first one in five minutes comes right away. To get all of them right away, turn on **WidgetKit Developer Mode** under Settings, Developer: iOS then stops rationing for apps signed for development, which is how Lyricar is installed. Without the switch there is one more chance: by the code of iOS 26, a reload is not rationed when it comes within seconds of a use of one of the app's App Intents, so Lyricar records one (`FollowSongIntent`) right before it asks. No iPhone has confirmed that part yet. CarPlay's own Lyricar screens are not affected.
 
 Widget buttons work even when Lyricar is not running: the command handler is registered in the app initializer, and the buttons are `AudioPlaybackIntent`s, so iOS always runs them in the app. In the Simulator, with the app terminated, a tap on Next reaches Spotify 0.3 to 0.8 s later (`WidgetControlTests`).
 
@@ -234,7 +236,7 @@ The Live Activity on the dashboard of a simulated car, with the phone locked and
 ```sh
 xcodebuild build -project Lyricar.xcodeproj -scheme Lyricar \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build
-scripts/carplay-dashboard.sh   # pictures in build/carplay; fails when no card comes up or it stands still
+scripts/carplay-dashboard.sh   # pictures in build/carplay; fails when no card comes up or it stops, with Lyricar open or closed
 ```
 
 No Mac is needed: the `carplay` workflow runs it on GitHub whenever the card or a style changes, in about twenty minutes, and keeps the pictures for three days.
@@ -247,6 +249,7 @@ Launch arguments for development:
 - `-LyricarDemoSong`: with `-LyricarDemo`, an invented song, "Amber on the Dashboard", whose lyrics were written for this project and are answered offline through the real LRCLIB client. `-LyricarDemoStart <seconds>` sets where it starts, and `-LyricarDemoSilence <seconds>` how long nothing plays before it does.
 - `-LyricarTheme <style>` and `-lyricMode Karaoke|Focus|Verse`: force a style and the phone view, for recordings.
 - `-LyricarLiveActivity`: with `-LyricarDemo`, start the Live Activity at launch.
+- `-LyricarInCar`: act as if the phone's audio went through a car, which the Simulator's CarPlay does not do. The Live Activity then moves on by itself instead of getting an update per line.
 - `-LyricarActivitiesOff`: act as if iOS had Live Activities off for Lyricar, to see the notice.
 - `-LyricarRenderGallery`: render every style and widget size to PNG.
 - `LYRICAR_HOST_TOKEN_FILE` (environment, Simulator Debug builds only): read a Spotify access token from a JSON file on the Mac (`{"access_token": "...", "expires_at": <epoch ms>}`) and skip the sign-in. Read-only; Lyricar never refreshes or writes it.

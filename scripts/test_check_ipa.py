@@ -146,6 +146,13 @@ class CheckIpaTests(unittest.TestCase):
         with self.subTest(bundle="widget"):
             self.assertProblem(self.problems(widget={"CFBundleExecutable": "MissingWidget"}), "MissingWidget")
 
+    def test_missing_font_is_a_problem(self):
+        fonts = {"UIAppFonts": ["LyricarStep.ttf"]}
+        for bundle, folder in (("app", APP_DIR), ("widget", WIDGET_DIR)):
+            with self.subTest(bundle=bundle):
+                self.assertProblem(self.problems(**{bundle: fonts}), folder + "Info.plist", "LyricarStep.ttf")
+                self.assertEqual(self.problems(**{bundle: fonts}, extra={folder + "LyricarStep.ttf": b"font"}), [])
+
     def test_bad_team_id_is_a_problem(self):
         ipa = make_ipa(self.tmp / "Lyricar.ipa")
         for team in ("abcde12345", "ABCDE1234"):

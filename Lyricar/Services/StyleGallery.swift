@@ -47,7 +47,9 @@ enum StyleGallery {
                 trackName: track.name, artist: track.artistLine, currentLine: current, nextLine: next,
                 lineNumber: (index ?? 0) + 1, lineCount: lines.count, isPlaying: false,
                 trackStart: snapshot.trackStartDate, trackEnd: snapshot.trackEndDate,
-                pausedFraction: 0.18, themeRaw: theme.rawValue)
+                pausedFraction: 0.18, themeRaw: theme.rawValue,
+                // Drawn under the current line and hidden until their time, like on the real card.
+                linesAhead: next.map { [CardLines.Line(text: $0, startsAt: now.addingTimeInterval(3600))] })
 
             var longState = state
             if let longest = lines.indices.max(by: { lines[$0].displayText.count < lines[$1].displayText.count }) {

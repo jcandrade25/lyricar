@@ -121,8 +121,8 @@ private extension LyricsSnapshot.Schedule {
     }
 }
 
-/// When the app asks iOS to refresh the widgets: at once when what they show is wrong, seldom when
-/// it only gets better, never when they already have it.
+/// When the app asks iOS to refresh the widgets: at once when what they show is wrong, later when they
+/// are about to run out of songs, never when they can do without.
 @Suite struct WidgetReloadsTests {
     /// Widgets that were just given the playlist.
     private func given(_ snapshot: LyricsSnapshot = playlist(), at seconds: TimeInterval = 0) -> WidgetReloads {
@@ -133,12 +133,12 @@ private extension LyricsSnapshot.Schedule {
 
     @Test func theFirstSongIsAskedForAtOnce() {
         var reloads = WidgetReloads()
-        #expect(reloads.plan(playlist(), findingLyrics: false, at: start) == start)
+        #expect(reloads.plan(playlist(), isGathering: false, at: start) == start)
     }
 
     @Test func whatTheyAlreadyHaveIsNotAskedForAgain() {
         var reloads = given()
-        #expect(reloads.plan(playlist(), findingLyrics: false, at: start + 8) == nil)
+        #expect(reloads.plan(playlist(), isGathering: false, at: start + 8) == nil)
     }
 
     /// On 13 Dec 2026 a new song was asked for twice, without its lyrics and then with them. iOS ran
@@ -146,11 +146,11 @@ private extension LyricsSnapshot.Schedule {
     @Test func aNewSongIsAskedForOnceWithItsLyrics() {
         var reloads = given()
         let bare = song("other", from: 7, seconds: 100, lines: nil)
-        #expect(reloads.plan(bare, findingLyrics: true, at: start + 7) == start + 10)
+        #expect(reloads.plan(bare, isGathering: true, at: start + 7) == start + 10)
         // Anything else that happens meanwhile does not put it off.
-        #expect(reloads.plan(bare, findingLyrics: true, at: start + 9) == start + 10)
+        #expect(reloads.plan(bare, isGathering: true, at: start + 9) == start + 10)
         let found = song("other", from: 7, seconds: 100, lines: [1, 2])
-        #expect(reloads.plan(found, findingLyrics: false, at: start + 9.5) == start + 9.5)
+        #expect(reloads.plan(found, isGathering: false, at: start + 9.5) == start + 9.5)
     }
 
     /// The widget is in "two" by now without any refresh, so only the longer list is left to send.
@@ -158,31 +158,110 @@ private extension LyricsSnapshot.Schedule {
         var reloads = given()
         var second = playlist().upNext![0]
         second.upNext = [playlist().upNext![1]]
-        #expect(reloads.plan(second, findingLyrics: false, at: start + 21) == nil)
+        #expect(reloads.plan(second, isGathering: false, at: start + 21) == nil)
         second.upNext?.append(song("four", from: 60, seconds: 30, lines: [1]))
-        #expect(reloads.plan(second, findingLyrics: false, at: start + 21) == start + 30)
-        #expect(reloads.plan(second, findingLyrics: false, at: start + 40) == start + 40)
+        #expect(reloads.plan(second, isGathering: false, at: start + 21) == start + 30)
+        #expect(reloads.plan(second, isGathering: false, at: start + 40) == start + 40)
     }
 
-    @Test func pausesAndSeeksAreUrgent() {
+    /// In CarPlay iOS runs one refresh every five minutes. One per song, only to add a song to the
+    /// end of the list, left a skipped song waiting for minutes.
+    @Test func aLongerListWaitsUntilTheyRunOutOfSongs() {
+        let names = ["one", "two", "three", "four", "five", "six"]
+        let songs = names.enumerated().map { song($1, from: Double($0) * 100, seconds: 100, lines: [1, 50]) }
+        /// What the app knows while song `index` plays: it and the three after it.
+        func playing(_ index: Int) -> LyricsSnapshot {
+            var now = songs[index]
+            now.upNext = Array(songs[(index + 1)...].prefix(3))
+            return now
+        }
+        var reloads = given(playing(0))
+        #expect(reloads.plan(playing(1), isGathering: false, at: start + 101) == nil, "three and four are left")
+        #expect(reloads.plan(playing(2), isGathering: false, at: start + 201) == start + 201, "only four is")
+        reloads.asked(for: playing(2), at: start + 201)
+        #expect(reloads.plan(playing(3), isGathering: false, at: start + 301) == nil)
+        #expect(reloads.plan(playing(4), isGathering: false, at: start + 401) == nil, "six is the last there is")
+    }
+
+    @Test func songsThatWillNotComeAreReplaced() {
         var reloads = given()
+        var edited = playlist()
+        edited.upNext![0] = song("other", from: 20, seconds: 30, lines: [3])
+        #expect(reloads.plan(edited, isGathering: false, at: start + 8) == start + 30)
+        edited = playlist()
+        edited.upNext![1].document = nil
+        #expect(reloads.plan(edited, isGathering: false, at: start + 8) == start + 30, "its lyrics changed")
+        edited = playlist()
+        edited.upNext!.removeLast()
+        #expect(reloads.plan(edited, isGathering: false, at: start + 8) == start + 30, "the list got shorter")
+    }
+
+    @Test func aSeekIsUrgent() {
+        var reloads = given()
+        var ahead = playlist()
+        ahead.trackStartDate = start - 10
+        #expect(reloads.plan(ahead, isGathering: false, at: start + 6) == start + 6)
+    }
+
+    private func paused() -> LyricsSnapshot {
         var paused = playlist()
         paused.isPlaying = false
         paused.pausedPositionMs = 6000
-        #expect(reloads.plan(paused, findingLyrics: false, at: start + 6) == start + 6)
-        var ahead = playlist()
-        ahead.trackStartDate = start - 10
-        #expect(reloads.plan(ahead, findingLyrics: false, at: start + 6) == start + 6)
+        paused.upNext = nil
+        return paused
     }
 
-    /// The clock corrects itself by a few tenths every couple of minutes; that can wait, and a
-    /// correction nobody can see needs nothing.
-    @Test func smallCorrectionsWait() {
+    /// Siri pauses the music for a moment. A refresh for the pause would take the turn of the one
+    /// the music needs when it goes on, later in the song than the widgets think.
+    @Test func aPauseWaitsForTheMusicToGoOn() {
+        let paused = paused()
+        var resumed = playlist()
+        resumed.trackStartDate = start + 7
+
+        var reloads = given()
+        #expect(reloads.plan(paused, isGathering: false, at: start + 6) == start + 16)
+        #expect(reloads.plan(resumed, isGathering: false, at: start + 13) == start + 13)
+
+        reloads = given()
+        #expect(reloads.plan(paused, isGathering: false, at: start + 6) == start + 16)
+        #expect(reloads.plan(paused, isGathering: false, at: start + 16) == start + 16)
+        reloads.asked(for: paused, at: start + 16)
+        #expect(reloads.plan(paused, isGathering: false, at: start + 17) == nil)
+        resumed.trackStartDate = start + 94
+        #expect(reloads.plan(resumed, isGathering: false, at: start + 100) == start + 100)
+    }
+
+    /// After a call in the car the widget would stay on the line of the pause for up to five minutes.
+    @Test func inACarAPauseAsksForNothing() {
+        var reloads = given()
+        #expect(reloads.plan(paused(), isGathering: false, isInCar: true, at: start + 6) == nil)
+        #expect(reloads.plan(paused(), isGathering: false, isInCar: true, at: start + 60) == nil)
+        var resumed = playlist()
+        resumed.trackStartDate = start + 55
+        #expect(reloads.plan(resumed, isGathering: false, isInCar: true, at: start + 61) == start + 61)
+        // Out of the car with the music still stopped.
+        #expect(reloads.plan(paused(), isGathering: false, at: start + 70) == start + 80)
+    }
+
+    /// The clock corrects itself by a few tenths now and then. The next refresh takes that along.
+    @Test func smallCorrectionsAskForNothing() {
         var reloads = given()
         var corrected = playlist()
-        corrected.trackStartDate = start + 0.4
-        #expect(reloads.plan(corrected, findingLyrics: false, at: start + 6) == start + 30)
-        corrected.trackStartDate = start + 0.1
-        #expect(reloads.plan(corrected, findingLyrics: false, at: start + 6) == nil)
+        for distance in [0.4, -0.9] {
+            corrected.trackStartDate = start + distance
+            #expect(reloads.plan(corrected, isGathering: false, at: start + 6) == nil)
+        }
+        corrected.trackStartDate = start + 1.1
+        #expect(reloads.plan(corrected, isGathering: false, at: start + 6) == start + 6)
+    }
+
+    /// Spotify starts the next song a little before or after the length of this one says.
+    @Test func theNextSongMayStartAMomentEarlyOrLate() {
+        var reloads = given()
+        var second = playlist().upNext![0]
+        second.upNext = [playlist().upNext![1]]
+        second.trackStartDate = start + 19.5
+        #expect(reloads.plan(second, isGathering: false, at: start + 19.6) == nil)
+        #expect(reloads.plan(playlist(), isGathering: false, at: start + 20.4) == nil)
     }
 }

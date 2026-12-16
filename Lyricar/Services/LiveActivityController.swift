@@ -22,6 +22,25 @@ final class LiveActivityController {
     private var updatesLand: Bool?
     private var lastFailure: String?
     private(set) var isEnabled = false
+    /// What the activity on screen got: the lines of the last update, and how many updates.
+    private var sent: CardLines?
+    private var budget = CardBudget()
+    private var pushPending = false
+
+    /// In a car the card moves on by itself and gets an update only when it needs one. iOS publishes
+    /// 240 an hour for an activity, then one every 15 seconds: an update per line spends that in
+    /// twenty minutes, and then a skipped song shows late. Out of a car every line still gets one,
+    /// for the always-on display, which does not run the card's timers (and is off in CarPlay).
+    var isInCar = false {
+        didSet { if isInCar != oldValue { report("ACTIVITY \(isInCar ? "in a car, moves on by itself" : "out of the car, an update per line")") } }
+    }
+    /// Whether the card moves on by itself, with the next lines in every update: in a car, and out of
+    /// it once iOS is about to hold updates back. Not before: drawing more lines is work for iOS.
+    private var movesByItself: Bool { isInCar || budget.isNearlySpent(at: .now) }
+    private var lineNeedsUpdate: Bool {
+        guard movesByItself, let sent else { return true }
+        return sent.needsUpdate(for: engine.cardLines()) || (!isInCar && budget.hasRested(at: .now))
+    }
 
     /// One line per state change, for the on-device diagnostics log.
     var onEvent: ((String) -> Void)?
@@ -63,10 +82,7 @@ final class LiveActivityController {
         isEnabled = enabled
         if enabled {
             if observer == nil {
-                observer = engine.observe { [weak self] change in
-                    guard change != .status, change != .upNext else { return }
-                    self?.push()
-                }
+                observer = engine.observe { [weak self] change in self?.follow(change) }
             }
             push()
         } else {
@@ -76,63 +92,90 @@ final class LiveActivityController {
         }
     }
 
+    private func follow(_ change: LyricsEngine.Change) {
+        switch change {
+        case .status, .upNext: return
+        case .line where !lineNeedsUpdate: return
+        case .track, .lyrics, .line, .playState: break
+        }
+        // A song whose lyrics are known is announced in one go: the song, its lyrics and its line.
+        // One update for all three.
+        guard !pushPending else { return }
+        pushPending = true
+        Task { [weak self] in
+            self?.pushPending = false
+            self?.push()
+        }
+    }
+
     /// Re-sends the current state, for example after a style change.
     func refresh() { push() }
 
     /// On entering the foreground: request a new activity if iOS ended the last one.
     func restoreIfNeeded() {
-        guard isEnabled, !isShowing else { return }
-        push()
+        guard isEnabled, needsNewActivity else { return }
+        open()
     }
+
+    /// There is none on screen, or it got so many updates that iOS is about to hold them back. A new
+    /// one starts from zero.
+    private var needsNewActivity: Bool { !isShowing || budget.isRunningLow(at: .now) }
 
     /// For the Show Lyrics action: an activity on screen when this returns, even with the app
     /// closed and the phone locked. Only while the action runs does iOS accept the request from
     /// the background, so it does not wait for Spotify. The button is the caller's to turn on.
     func start() throws {
-        guard !isShowing else { return }
+        guard needsNewActivity else { return }
         do {
             try request()
         } catch {
             report("ACTIVITY request from the action failed: \(error)")
-            throw error
+            if !isShowing { throw error }
         }
     }
 
     private func push() {
         guard isEnabled else { return }
-        if isShowing, let activity {
-            guard let content = content(for: engine.activityCard(isShowing: true)) else { return }
-            // One update at a time, in order: concurrent updates may land out of order and
-            // leave an older line on screen.
-            let previous = updateTask
-            updateTask = Task { [weak self] in
-                await previous?.value
-                await activity.update(content)
-                self?.checkLanding(of: content.state, on: activity)
-            }
-        } else if engine.isConnected, areActivitiesAllowed, UIApplication.shared.applicationState != .background {
-            // Requests from the background always fail; the next foreground push retries.
-            do {
-                try request()
-            } catch {
-                // Every line of the song tries again: one line in the log per reason.
-                let failure = "\(error)"
-                if failure != lastFailure { report("ACTIVITY request failed: \(failure)") }
-                lastFailure = failure
-            }
+        guard isShowing, let activity else { return open() }
+        guard let content = content(for: engine.activityCard(isShowing: true)) else { return }
+        budget.spend(at: .now)
+        report("ACTIVITY update \(budget.spent) of the hour, \(sent?.ahead.count ?? 0) lines ahead")
+        // One update at a time, in order: concurrent updates may land out of order and
+        // leave an older line on screen.
+        let previous = updateTask
+        updateTask = Task { [weak self] in
+            await previous?.value
+            await activity.update(content)
+            self?.checkLanding(of: content.state, on: activity)
+        }
+    }
+
+    /// Requests from the background always fail; the next push in the foreground retries.
+    private func open() {
+        guard engine.isConnected, areActivitiesAllowed, UIApplication.shared.applicationState != .background else { return }
+        do {
+            try request()
+        } catch {
+            // Every line of the song tries again: one line in the log per reason.
+            let failure = "\(error)"
+            if failure != lastFailure { report("ACTIVITY request failed: \(failure)") }
+            lastFailure = failure
         }
     }
 
     private func request() throws {
         let card = engine.activityCard(isShowing: false)
         guard let content = content(for: card) else { return }
+        let old = isShowing ? activity : nil
         activity = try Activity.request(
             attributes: LyricActivityAttributes(sessionStarted: .now),
             content: content,
             pushType: nil
         )
+        budget = CardBudget()
         lastFailure = nil
         report("ACTIVITY requested card=\(card)")
+        if let old { Task { await old.end(nil, dismissalPolicy: .immediate) } }
     }
 
     /// iOS drops an update it refuses without telling the app. What the activity holds a second
@@ -170,18 +213,18 @@ final class LiveActivityController {
         case .keep:
             return nil
         case .waiting:
+            sent = nil
             return ActivityContent(state: .waiting(theme: .current), staleDate: nil)
         case .song:
-            guard let state = songState() else { return nil }
-            // Stale once the next line is due, so the system dims a frozen lyric.
-            let stale = engine.nextLine.flatMap { next in
-                engine.trackStartDate()?.addingTimeInterval(Double(next.startMs) / 1000 + 2)
-            }
-            return ActivityContent(state: state, staleDate: engine.isPlaying ? stale : nil)
+            let lines = engine.cardLines(ahead: movesByItself ? CardLines.limit : 0)
+            guard let state = songState(lines) else { return nil }
+            sent = lines
+            // Stale once it ran out of lines, so the system dims a frozen lyric.
+            return ActivityContent(state: state, staleDate: lines.runsOutAt?.addingTimeInterval(2))
         }
     }
 
-    private func songState() -> LyricActivityAttributes.ContentState? {
+    private func songState(_ lines: CardLines) -> LyricActivityAttributes.ContentState? {
         guard let track = engine.track else { return nil }
         let start = engine.trackStartDate() ?? .now
         let position = engine.positionMs() ?? 0
@@ -199,13 +242,14 @@ final class LiveActivityController {
             artist: track.artistLine,
             currentLine: current,
             nextLine: engine.nextLine?.displayText,
-            lineNumber: (engine.currentIndex ?? -1) + 1,
+            lineNumber: lines.index + 1,
             lineCount: engine.document?.lines.count ?? 0,
             isPlaying: engine.isPlaying,
             trackStart: start,
             trackEnd: start.addingTimeInterval(Double(track.durationMs) / 1000),
             pausedFraction: track.durationMs > 0 ? Double(position) / Double(track.durationMs) : 0,
-            themeRaw: LyricTheme.current.rawValue
+            themeRaw: LyricTheme.current.rawValue,
+            linesAhead: lines.ahead.isEmpty ? nil : lines.ahead
         )
     }
 

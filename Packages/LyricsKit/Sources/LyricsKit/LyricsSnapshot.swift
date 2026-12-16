@@ -68,9 +68,9 @@ public struct LyricsSnapshot: Codable, Hashable, Sendable {
         public var refreshAt: Date?
     }
 
-    /// The most steps in one widget timeline: about four songs. One that fills up continues from
-    /// its last step instead of freezing there.
-    public static let timelineLimit = 200
+    /// The most steps in one widget timeline: about six songs. One that fills up continues from its
+    /// last step instead of freezing there.
+    public static let timelineLimit = 300
 
     /// The song that plays at `date`, as far as this snapshot knows, and the ones after it.
     func songs(from date: Date) -> ArraySlice<LyricsSnapshot> {

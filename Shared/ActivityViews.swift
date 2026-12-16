@@ -14,7 +14,7 @@ struct LyricActivityView: View {
         let theme = state.theme
         switch family {
         case .small:
-            SmallActivityView(state: state, theme: theme)
+            SmallActivityView(state: state, isStale: isStale, theme: theme)
         default:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -25,18 +25,22 @@ struct LyricActivityView: View {
                 .font(theme.label(13))
                 .foregroundStyle(theme.dim)
 
-                Text(state.currentLine)
-                    .font(theme.lyric(24))
-                    .foregroundStyle(isStale ? theme.dim : theme.ink)
-                    .shadow(color: theme.glow, radius: 5)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                    .contentTransition(.opacity)
-                if let next = state.nextLine {
-                    Text(next)
-                        .font(theme.lyric(16))
-                        .foregroundStyle(theme.dim)
-                        .lineLimit(1)
+                SungLines(state: state, isStale: isStale) { line in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(line.text)
+                            .font(theme.lyric(24))
+                            .foregroundStyle(isStale ? theme.dim : theme.ink)
+                            .shadow(color: theme.glow, radius: 5)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
+                            .contentTransition(.opacity)
+                        if let next = line.next {
+                            Text(next)
+                                .font(theme.lyric(16))
+                                .foregroundStyle(theme.dim)
+                                .lineLimit(1)
+                        }
+                    }
                 }
                 HStack(spacing: 14) {
                     ThemedProgress(theme: theme, start: state.trackStart, end: state.trackEnd,
@@ -55,36 +59,39 @@ struct LyricActivityView: View {
 /// needs more than three rows gets smaller.
 private struct SmallActivityView: View {
     let state: LyricActivityAttributes.ContentState
+    let isStale: Bool
     let theme: LyricTheme
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(alignment: .leading, spacing: 4) {
-                line
-                next
-                song
+        SungLines(state: state, isStale: isStale, alignment: .leading) { line in
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 4) {
+                    sung(line)
+                    next(line)
+                    song
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    sung(line)
+                    next(line)
+                }
+                sung(line)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                line
-                next
-            }
-            line
-                .lineLimit(3)
-                .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
     }
 
-    private var line: some View {
-        Text(state.currentLine)
+    private func sung(_ line: SungLine) -> some View {
+        Text(line.text)
             .font(theme.lyric(16))
             .foregroundStyle(theme.ink)
             .shadow(color: theme.glow, radius: 4)
     }
 
-    @ViewBuilder private var next: some View {
-        if let next = state.nextLine {
+    @ViewBuilder private func next(_ line: SungLine) -> some View {
+        if let next = line.next {
             Text(next)
                 .font(theme.lyric(12))
                 .foregroundStyle(theme.dim)

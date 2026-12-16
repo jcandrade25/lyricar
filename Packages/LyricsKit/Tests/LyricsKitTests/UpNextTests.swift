@@ -78,15 +78,16 @@ private final class AnySongProtocol: URLProtocol, @unchecked Sendable {
     }
 
     @Test func theSnapshotCarriesTheNextSongsWithTheirLyrics() async throws {
-        let engine = engine(on: Queue([track("two", seconds: 100), track("three"), track("four"), track("five")]))
+        let names = ["three", "four", "five", "six", "seven"]
+        let engine = engine(on: Queue([track("two", seconds: 100)] + names.map { track($0) }))
         engine.apply(now(track("one")))
-        try await waitUntil { !engine.upNext.isEmpty && engine.status == .ready }
+        try await waitUntil { engine.upNext.count == 5 && engine.status == .ready }
 
         let snapshot = try #require(engine.snapshot())
         let next = try #require(snapshot.upNext)
-        #expect(next.map(\.trackName) == ["two", "three", "four"])
-        #expect(next.map { $0.document?.lines.first?.text } == ["two is sung", "three is sung", "four is sung"])
-        #expect(next.map(\.isPlaying) == [true, true, true])
+        #expect(next.map(\.trackName) == ["two", "three", "four", "five", "six"])
+        #expect(next.map { $0.document?.lines.first?.text } == next.map { "\($0.trackName) is sung" })
+        #expect(next.map(\.isPlaying) == [true, true, true, true, true])
         // Each starts when the one before ends.
         #expect(abs(next[0].trackStartDate.timeIntervalSince(snapshot.trackEndDate)) < 0.01)
         #expect(abs(next[1].trackStartDate.timeIntervalSince(snapshot.trackEndDate) - 100) < 0.01)
@@ -122,6 +123,60 @@ private final class AnySongProtocol: URLProtocol, @unchecked Sendable {
         #expect(engine.upNext.map(\.track.name) == ["three", "four", "five"])
     }
 
+    /// A widget refresh takes what is there by then, so the list grows as lyrics come in. It never
+    /// gets shorter on the way to a longer one: that would look like a song that will not come.
+    @Test func theListGrowsAsLyricsComeIn() async throws {
+        let queue = Queue([track("two"), track("three"), track("four")])
+        let engine = engine(on: queue)
+        var heard: [[String]] = []
+        engine.observe { [weak engine] change in
+            if change == .upNext, let engine { heard.append(engine.upNext.map(\.track.name)) }
+        }
+        engine.apply(now(track("one")))
+        try await waitUntil { heard.count == 3 }
+        #expect(heard == [["two"], ["two", "three"], ["two", "three", "four"]])
+
+        heard = []
+        queue.set([track("three"), track("four"), track("five")])
+        engine.apply(now(track("two"), at: 0))
+        try await waitUntil { !heard.isEmpty }
+        #expect(heard == [["three", "four", "five"]])
+    }
+
+    /// A refresh waits a moment for what belongs in it. A song of the queue has that already.
+    @Test func knowsWhetherMoreIsOnItsWay() async throws {
+        let queue = Queue([track("two"), track("three"), track("four")])
+        let engine = engine(on: queue)
+        engine.apply(now(track("one")))
+        #expect(engine.isGathering)
+        try await waitUntil { !engine.isGathering }
+        #expect(engine.status == .ready)
+        #expect(engine.upNext.count >= 2)
+
+        try await waitUntil { engine.upNext.count == 3 }
+        engine.apply(now(track("two"), at: 0))
+        #expect(!engine.isGathering)
+
+        // The end of a playlist: nothing more to wait for.
+        queue.set([])
+        engine.apply(now(track("last"), at: 0))
+        #expect(engine.isGathering)
+        try await waitUntil { !engine.isGathering }
+        #expect(!engine.isGathering)
+
+        // Nothing plays any more.
+        engine.apply(now(track("one"), at: 0))
+        #expect(engine.isGathering)
+        engine.apply(nil)
+        #expect(!engine.isGathering)
+
+        // A song on repeat needs nothing from the queue.
+        var repeating = now(track("one"), at: 0)
+        repeating.repeatsSong = true
+        engine.apply(repeating)
+        #expect(!engine.isGathering)
+    }
+
     @Test func aSongFromElsewhereForgetsTheOldQueue() async throws {
         let queue = Queue([track("two"), track("three")])
         let engine = engine(on: queue)
@@ -131,6 +186,27 @@ private final class AnySongProtocol: URLProtocol, @unchecked Sendable {
         queue.set([])
         engine.apply(now(track("elsewhere"), at: 0))
         #expect(engine.upNext.isEmpty)
+    }
+
+    /// The queue names the songs after it all the same, and the widgets would run into those.
+    @Test func aSongOnRepeatIsItsOwnNextSong() async throws {
+        let engine = engine(on: Queue([track("two"), track("three")]))
+        var playing = now(track("one"))
+        playing.repeatsSong = true
+        engine.apply(playing)
+        try await waitUntil { engine.upNext.count == 2 && engine.status == .ready }
+        let snapshot = try #require(engine.snapshot())
+        let next = try #require(snapshot.upNext)
+        #expect(Set(next.map(\.trackName)) == ["one"])
+        #expect(next.first?.document == snapshot.document)
+        #expect(abs(next[0].trackStartDate.timeIntervalSince(snapshot.trackEndDate)) < 0.01)
+        #expect(abs(next[1].trackStartDate.timeIntervalSince(snapshot.trackEndDate) - 200) < 0.01)
+
+        var heard: [LyricsEngine.Change] = []
+        engine.observe { heard.append($0) }
+        engine.apply(now(track("one"), at: 10))
+        #expect(heard.contains(.upNext), "the widgets hear that it ends after all")
+        #expect(engine.snapshot()?.upNext?.map(\.trackName) == ["two", "three"])
     }
 
     /// The Web API is rate limited, so the queue is asked for once per song, refused or not.
@@ -162,6 +238,19 @@ private final class AnySongProtocol: URLProtocol, @unchecked Sendable {
 
         engine.apply(now(track("unreachable"), at: 0))
         #expect(engine.status == .loadingLyrics)
+    }
+
+    @Test func aFailedLookupKeepsTheSongsItHad() async throws {
+        let queue = Queue([track("two"), track("three"), track("four")])
+        let engine = engine(on: queue)
+        engine.apply(now(track("one")))
+        try await waitUntil { engine.upNext.count == 3 }
+
+        queue.set([track("three"), track("unreachable"), track("four")])
+        engine.apply(now(track("two"), at: 0))
+        try await waitUntil { queue.asked == 2 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(engine.upNext.map(\.track.name) == ["three", "four"])
     }
 
     /// Widgets read the snapshot when a change is announced. A song whose lyrics were looked up ahead
@@ -214,6 +303,18 @@ private struct FixedToken: AccessTokenProvider {
     @Test func readsTheQueueUpToTheFirstThingThatIsNotASong() async throws {
         let songs = try await client().upNext()
         #expect(songs == [SpotifyTrack(id: "t2", name: "Next", artists: ["A"], album: "B", artworkURL: nil, durationMs: 1000)])
+    }
+
+    @Test func readsWhetherTheSongIsOnRepeat() throws {
+        func repeats(_ state: String) throws -> Bool? {
+            let song = #"{"id":"t","name":"N","duration_ms":1000,"artists":[{"name":"A"}],"album":{"name":"B","images":[]}}"#
+            let json = #"{\#(state)"is_playing":true,"currently_playing_type":"track","progress_ms":0,"item":\#(song)}"#
+            return try SpotifyClient.decode(Data(json.utf8), sampledAt: Date())?.repeatsSong
+        }
+        #expect(try repeats(#""repeat_state":"track","#) == true)
+        #expect(try repeats(#""repeat_state":"context","#) == false)
+        #expect(try repeats(#""repeat_state":"off","#) == false)
+        #expect(try repeats("") == false)
     }
 
     @Test func aRefusalIsReportedAsOne() async {

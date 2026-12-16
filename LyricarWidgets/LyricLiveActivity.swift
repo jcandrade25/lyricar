@@ -19,11 +19,13 @@ struct LyricLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if context.state.lineCount > 0 {
-                        Text("\(context.state.lineNumber)/\(context.state.lineCount)")
-                            .font(theme.label(13))
-                            .foregroundStyle(.white.opacity(0.5))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
+                        SungLines(state: context.state, isStale: context.isStale, alignment: .trailing) { line in
+                            Text("\(line.id)/\(context.state.lineCount)")
+                                .font(theme.label(13))
+                                .foregroundStyle(.white.opacity(0.5))
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                        }
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -34,17 +36,21 @@ struct LyricLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(context.state.currentLine)
-                            .font(theme.lyric(22))
-                            .foregroundStyle(.white)
-                            .shadow(color: theme.glow, radius: 5)
-                            .lineLimit(2)
-                            .contentTransition(.opacity)
-                        if let next = context.state.nextLine {
-                            Text(next)
-                                .font(theme.lyric(15))
-                                .foregroundStyle(.white.opacity(0.45))
-                                .lineLimit(1)
+                        SungLines(state: context.state, isStale: context.isStale) { line in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(line.text)
+                                    .font(theme.lyric(22))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: theme.glow, radius: 5)
+                                    .lineLimit(2)
+                                    .contentTransition(.opacity)
+                                if let next = line.next {
+                                    Text(next)
+                                        .font(theme.lyric(15))
+                                        .foregroundStyle(.white.opacity(0.45))
+                                        .lineLimit(1)
+                                }
+                            }
                         }
                         HStack(spacing: 14) {
                             ThemedProgress(theme: theme, start: context.state.trackStart, end: context.state.trackEnd,
@@ -58,11 +64,13 @@ struct LyricLiveActivity: Widget {
                 Image(systemName: "quote.opening")
                     .foregroundStyle(theme.accent)
             } compactTrailing: {
-                Text(context.state.currentLine)
-                    .font(theme.label(12))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .frame(maxWidth: 90)
+                SungLines(state: context.state, isStale: context.isStale, alignment: .trailing) { line in
+                    Text(line.text)
+                        .font(theme.label(12))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: 90)
             } minimal: {
                 Image(systemName: "quote.opening")
                     .foregroundStyle(theme.accent)

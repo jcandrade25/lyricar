@@ -44,7 +44,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSSupportsLiveActivities: true
         LSApplicationQueriesSchemes: [spotify]
-        UIAppFonts: [BarlowCondensed-ExtraBoldItalic.ttf, BarlowCondensed-BoldItalic.ttf, BarlowCondensed-SemiBold.ttf, Barlow-Light.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf, Barlow-SemiBold.ttf]
+        UIAppFonts: [BarlowCondensed-ExtraBoldItalic.ttf, BarlowCondensed-BoldItalic.ttf, BarlowCondensed-SemiBold.ttf, Barlow-Light.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf, Barlow-SemiBold.ttf, LyricarStep.ttf]
         SpotifyClientID: $(SPOTIFY_CLIENT_ID)
         LyricarAppGroup: $(LYRICAR_APP_GROUP)
         CFBundleURLTypes:
@@ -86,7 +86,7 @@ targets:
       path: LyricarWidgets/Info.plist
       properties:
         CFBundleDisplayName: Lyricar
-        UIAppFonts: [BarlowCondensed-ExtraBoldItalic.ttf, BarlowCondensed-BoldItalic.ttf, BarlowCondensed-SemiBold.ttf, Barlow-Light.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf, Barlow-SemiBold.ttf]
+        UIAppFonts: [BarlowCondensed-ExtraBoldItalic.ttf, BarlowCondensed-BoldItalic.ttf, BarlowCondensed-SemiBold.ttf, Barlow-Light.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf, Barlow-SemiBold.ttf, LyricarStep.ttf]
         LyricarAppGroup: $(LYRICAR_APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

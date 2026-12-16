@@ -46,10 +46,12 @@ public final class LyricsEngine {
     @ObservationIgnored private var upNextTask: Task<Void, Never>?
     /// The song the queue was asked for.
     @ObservationIgnored private var upNextAskedFor: String?
+    /// The song plays again when it ends, whatever the queue says.
+    @ObservationIgnored private var repeatsSong = false
     @ObservationIgnored private var observers: [UUID: (Change) -> Void] = [:]
 
     @ObservationIgnored private var endOfTrackPollFor: String?
-    /// Called with a one-line summary after every Spotify poll that returned a track.
+    /// Called with a one-line summary after every Spotify poll, and after the next songs are in.
     @ObservationIgnored public var onPoll: ((String) -> Void)?
     @ObservationIgnored private let offsets: UserDefaults
 
@@ -302,9 +304,11 @@ public final class LyricsEngine {
     /// The next songs, each starting when the music before it ends. A song's sync correction moves
     /// its lyrics, not the music, so the starts come from the uncorrected clock.
     private func upNextSnapshots(now: Date) -> [LyricsSnapshot]? {
-        guard isPlaying, !upNext.isEmpty, let track, let start = clock.trackStartDate() else { return nil }
+        guard isPlaying, let track, let start = clock.trackStartDate() else { return nil }
+        let songs = repeatsSong ? Array(repeating: UpNextSong(track: track, document: document), count: Self.upNextCount) : upNext
+        guard !songs.isEmpty else { return nil }
         var musicStart = start.addingTimeInterval(Double(track.durationMs) / 1000)
-        return upNext.map { next in
+        return songs.map { next in
             let lyricsStart = musicStart.addingTimeInterval(-Double(savedOffset(for: next.track.id)) / 1000)
             musicStart.addTimeInterval(Double(next.track.durationMs) / 1000)
             return LyricsSnapshot(
@@ -406,6 +410,8 @@ public final class LyricsEngine {
         // are announced right after.
         let playStateChanged = isPlaying != now.sample.isPlaying
         isPlaying = now.sample.isPlaying
+        let repeatChanged = repeatsSong != now.repeatsSong
+        repeatsSong = now.repeatsSong
         if isNewTrack {
             track = now.track
             offsetMs = savedOffset(for: now.track.id)
@@ -422,6 +428,7 @@ public final class LyricsEngine {
         }
         // A jump is a seek: surfaces with precomputed timelines must rebuild them.
         if playStateChanged || (jumped && !isNewTrack) { notify(.playState) }
+        if repeatChanged, !isNewTrack { notify(.upNext) }
         updateIndex()
         loadUpNext()
     }
@@ -477,9 +484,14 @@ public final class LyricsEngine {
         cache[trackID] = document
     }
 
-    /// With the song that plays, about a quarter of an hour: longer than iOS usually takes to run a
-    /// widget refresh asked for in the background.
-    static let upNextCount = 3
+    /// With the song that plays, some twenty minutes. The widgets ask for more when the last but one
+    /// starts (`WidgetReloads`), so a playlist costs them one refresh every four songs.
+    static let upNextCount = 5
+
+    /// Lyrics or songs that belong in the next widget refresh are still on their way.
+    public var isGathering: Bool {
+        status == .loadingLyrics || (!repeatsSong && upNextTask != nil && upNext.count < WidgetReloads.enoughAhead)
+    }
 
     /// Once per song, asks Spotify what comes next and looks those lyrics up. The widgets run into
     /// the next songs by themselves (`LyricsSnapshot.upNext`), and every screen has the lyrics the
@@ -489,8 +501,15 @@ public final class LyricsEngine {
         upNextAskedFor = track.id
         upNextTask?.cancel()
         upNextTask = Task { [weak self, lyricsSource] in
-            // Refused, or no network: the next song asks again.
-            guard let queue = try? await source.upNext() else { return }
+            defer { if !Task.isCancelled { self?.upNextTask = nil } }
+            let queue: [SpotifyTrack]
+            do {
+                queue = try await source.upNext()
+            } catch {
+                // Refused, or no network: the next song asks again.
+                if !Task.isCancelled { self?.onPoll?("next songs error \(Self.describe(error))") }
+                return
+            }
             var songs: [UpNextSong] = []
             for next in queue.prefix(Self.upNextCount) {
                 do {
@@ -503,17 +522,33 @@ public final class LyricsEngine {
                     }
                     songs.append(UpNextSong(track: next, document: document))
                 } catch {
-                    break // No network is not "no lyrics": the list ends there.
+                    if !Task.isCancelled { self?.onPoll?("next songs \(songs.count), then error \(Self.describe(error))") }
+                    return // No network is not "no lyrics": the list ends there.
                 }
+                guard !Task.isCancelled else { return }
+                self?.setUpNext(songs, isWhole: false)
             }
-            guard let self, !Task.isCancelled, self.track?.id == track.id, songs != self.upNext else { return }
-            self.upNext = songs
-            self.notify(.upNext)
+            guard !Task.isCancelled else { return }
+            self?.setUpNext(songs, isWhole: true)
+            self?.onPoll?("next songs \(songs.count), \(songs.count { $0.document == nil }) without lyrics")
         }
+    }
+
+    /// For the diagnostics. A network error in full names the address, and with it the song.
+    private nonisolated static func describe(_ error: Error) -> String {
+        error is SpotifyError ? "\(error)" : error.localizedDescription
+    }
+
+    /// The list grows as lyrics come in. One shorter than before waits until it is whole.
+    private func setUpNext(_ songs: [UpNextSong], isWhole: Bool) {
+        guard songs != upNext, isWhole || songs.count > upNext.count else { return }
+        upNext = songs
+        notify(.upNext)
     }
 
     private func forgetUpNext() {
         upNextTask?.cancel()
+        upNextTask = nil
         upNextAskedFor = nil
         upNext = []
     }

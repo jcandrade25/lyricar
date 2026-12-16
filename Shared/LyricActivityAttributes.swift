@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import LyricsKit
 
 /// One Live Activity per listening session. The track lives in the content state,
 /// so a track change updates the activity instead of ending and restarting it.
@@ -19,6 +20,9 @@ struct LyricActivityAttributes: ActivityAttributes {
         var pausedFraction: Double
         /// Optional so activities started by an older build (no style field) still decode.
         var themeRaw: String?
+        /// The lines after `currentLine` with the moment each starts (`SungLines`). Optional like the
+        /// style; nil while nothing moves.
+        var linesAhead: [CardLines.Line]?
 
         var theme: LyricTheme { themeRaw.flatMap(LyricTheme.init(rawValue:)) ?? .midnight }
     }

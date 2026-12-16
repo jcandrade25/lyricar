@@ -27,12 +27,15 @@ public struct NowPlaying: Sendable {
     public var rttMs: Int
     /// The type of the device Spotify plays on ("Smartphone", "Computer"...), nil when unknown.
     public var deviceType: String?
+    /// The song starts again when it ends. Spotify's queue does not say so.
+    public var repeatsSong: Bool
 
-    public init(track: SpotifyTrack, sample: PlaybackSample, rttMs: Int = 200, deviceType: String? = nil) {
+    public init(track: SpotifyTrack, sample: PlaybackSample, rttMs: Int = 200, deviceType: String? = nil, repeatsSong: Bool = false) {
         self.track = track
         self.sample = sample
         self.rttMs = rttMs
         self.deviceType = deviceType
+        self.repeatsSong = repeatsSong
     }
 }
 
@@ -129,7 +132,7 @@ public struct SpotifyClient: NowPlayingSource {
             isPlaying: payload.is_playing,
             sampledAt: sampledAt
         )
-        return NowPlaying(track: track, sample: sample, deviceType: payload.device?.type)
+        return NowPlaying(track: track, sample: sample, deviceType: payload.device?.type, repeatsSong: payload.repeat_state == "track")
     }
 }
 
@@ -186,6 +189,8 @@ struct CurrentlyPlayingPayload: Decodable {
     }
     let progress_ms: Int?
     let is_playing: Bool
+    /// "off", "context" (a playlist or an album) or "track".
+    let repeat_state: String?
     let currently_playing_type: String
     let item: Item?
 }

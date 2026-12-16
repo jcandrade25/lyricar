@@ -80,7 +80,7 @@ final class AppModel {
             guard theme != oldValue else { return }
             LyricTheme.current = theme
             liveActivity.refresh()
-            widgets.publish(force: true)
+            widgets.refresh()
             themeObservers.values.forEach { $0(theme) }
         }
     }
@@ -99,7 +99,8 @@ final class AppModel {
 
     /// Runs a widget or Live Activity button press to completion, even when iOS launched
     /// the app in the background just for it: wait for the session, learn the current
-    /// state if this process has none yet, then send and await the command.
+    /// state if this process has none yet, then send and await the command. iOS refreshes
+    /// the widget that was pressed by itself when this returns.
     func handle(_ action: PlaybackAction) async {
         await restoreTask?.value
         guard engine.isConnected else {
@@ -116,7 +117,6 @@ final class AppModel {
         }
         syncLog.notice("INTENT \(action.rawValue) -> \(String(describing: command))")
         await engine.send(command)
-        widgets.publish(force: true)
     }
 
     /// The Show Lyrics action: the lyrics on the Lock Screen and the CarPlay dashboard without
@@ -205,7 +205,13 @@ final class AppModel {
         signals.spotifyDeviceType = engine.playbackDeviceType
         signals.liveActivityOn = liveActivityOn
         signals.backgroundSync = backgroundSync
+        #if DEBUG
+        // The Simulator's car has no audio route.
+        if ProcessInfo.processInfo.arguments.contains("-LyricarInCar") { signals.carAudioRoute = true }
+        #endif
         let decision = liveness.evaluate(signals, at: Date())
+        liveActivity.isInCar = signals.carPlayConnected || signals.carAudioRoute
+        widgets.isInCar = liveActivity.isInCar
 
         engine.isForeground = decision.isForeground
         engine.pollsFast = decision.pollsFast
@@ -315,6 +321,9 @@ final class AppModel {
             Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
         }
         liveActivity.onEvent = { [weak self] event in
+            Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
+        }
+        widgets.onEvent = { [weak self] event in
             Diagnostics.record(event, keepAlive: self?.keepAlive.isRunning ?? false)
         }
         setActivitiesAllowed(liveActivity.areActivitiesAllowed)

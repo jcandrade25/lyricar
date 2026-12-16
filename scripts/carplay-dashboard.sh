@@ -1,7 +1,8 @@
 #!/bin/bash
 # Lyricar's Live Activity on the CarPlay dashboard, without a car: an iPhone in the Simulator,
 # its CarPlay screen at 800x480 (a small car screen), the demo song and the phone locked. Takes
-# pictures of both screens, and fails when no card comes up or when it does not follow the song.
+# pictures of both screens, and fails when no card comes up, when it does not follow the song or
+# when it stops as soon as Lyricar is closed: between updates the card has to move on by itself.
 # Nothing to click, but the Mac's pointer moves by itself while it runs.
 #
 #   xcodegen generate
@@ -48,8 +49,12 @@ tap() { # a point of the car's screen, in its own 800x480 pixels; the window add
     -e 'set {x, y} to position of w' -e 'set {wd, ht} to size of w' \
     -e 'return (x as text) & " " & (y as text) & " " & (wd as text) & " " & (ht as text)' -e 'end tell')
   read -r X Y W H <<< "$frame"
-  osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); function run(a) { const p = { x: Number(a[0]), y: Number(a[1]) }; for (const t of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), t, p, $.kCGMouseButtonLeft)); delay(0.3) } }' \
+  osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); function run(a) { const p = { x: Number(a[0]), y: Number(a[1]) }; for (const [t, wait] of [[$.kCGEventMouseMoved, 0.3], [$.kCGEventLeftMouseDown, 0.05], [$.kCGEventLeftMouseUp, 0.3]]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), t, p, $.kCGMouseButtonLeft)); delay(wait) } }' \
     $((X + W / 2 + ($1 - 400) * (W - 54) / 800)) $((Y + H - 19 - (480 - $2) * (W - 54) / 800))
+}
+
+on_dashboard() { # whether the page CarPlay went to last is the first one, "today"
+  grep -a "current page index changed" "$OUT/carplay.log" | tail -1 | grep -q 'current_page_index=\([0-9]*\), today_page_index=\1,'
 }
 
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json, sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"][-1])')
@@ -67,42 +72,68 @@ xcrun -sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min
   -framework Foundation -o build/carplay-dashboard.dylib scripts/carplay-dashboard.m || exit 2
 codesign -f -s - build/carplay-dashboard.dylib
 sim launchctl setenv DYLD_INSERT_LIBRARIES "$PWD/build/carplay-dashboard.dylib"
-sim log stream --level info --style compact --predicate 'process == "CarPlay" AND (subsystem == "com.apple.CarPlayApp" OR eventMessage CONTAINS "nsure content" OR eventMessage CONTAINS "carplay-dashboard")' > "$OUT/carplay.log" 2>&1 &
+# "Batch" is iOS drawing the card: how long it takes is the time from its begin to its end.
+sim log stream --level info --style compact --predicate 'eventMessage CONTAINS "carplay-dashboard" OR (process == "CarPlay" AND (subsystem == "com.apple.CarPlayApp" OR eventMessage CONTAINS "nsure content")) OR (process == "LyricarWidgets" AND eventMessage BEGINSWITH "Batch")' > "$OUT/carplay.log" 2>&1 &
+sleep 5
+pkill -9 -f 'RuntimeRoot/.*/chronod' # iOS starts it again, now with the library
 for _ in $(seq 20); do sleep 3; menu I/O "External Displays" CarPlay 2>/dev/null && break; done
 for _ in $(seq 60); do sleep 3; START=$(shot external start); lit "$START" && break; done
 lit "$START" || fail "the car's screen stayed black"
 sim launchctl unsetenv DYLD_INSERT_LIBRARIES
 say "the car is connected"
 
-tap 52 428 # the button at the foot of the side bar
-for _ in $(seq 20); do sleep 3; BEFORE=$(shot external dashboard); changed "$START" "$BEFORE" && break; done
-changed "$START" "$BEFORE" || fail "the dashboard did not open"
-# Its wallpaper comes up in parts: wait until two pictures are the same.
+# The button at the foot of the side bar. A press that lasts asks for Siri instead, and a slow Mac
+# can make any press last.
+for _ in 1 2 3; do
+  tap 52 428
+  for _ in $(seq 10); do sleep 3; on_dashboard && break 2; done
+done
+on_dashboard || fail "the dashboard did not open"
+# The wallpaper comes up in parts: wait until two pictures are the same.
+BEFORE=$(shot external dashboard)
 for _ in $(seq 20); do sleep 3; NOW=$(shot external dashboard); changed "$BEFORE" "$NOW" || break; BEFORE="$NOW"; done
 say "the dashboard is open"
 
-xcrun simctl launch "$UDID" "$BUNDLE" -LyricarDemo -LyricarDemoSong -LyricarLiveActivity
+# The card goes up before the music, as when a drive starts. It is also easier on a slow Mac: CarPlay
+# asks for the card twice and then gives up, and every update makes iOS start drawing it again.
+xcrun simctl launch "$UDID" "$BUNDLE" -LyricarDemo -LyricarDemoSong -LyricarDemoSilence 90 -LyricarLiveActivity -LyricarInCar
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
-for _ in $(seq 30); do sleep 2; grep -qs "ACTIVITY updates land" "$DATA"/Documents/diagnostics*.log && break; done
+for _ in $(seq 30); do sleep 2; grep -qs "LOCATION first fix" "$DATA"/Documents/diagnostics*.log && break; done
 shot internal phone-open >/dev/null
 menu Device Lock
-say "the demo song plays and the phone is locked"
+say "Lyricar waits for the music and the phone is locked"
 
-CARD=
+follows() { # how many times, at most $1, the card changes in $2 pictures
+  LINES=0
+  for _ in $(seq "$2"); do
+    sleep 3; LAST="$NOW"; NOW=$(shot external "$3")
+    changed "$LAST" "$NOW" && LINES=$((LINES + 1)) && [ "$LINES" -ge "$1" ] && break
+  done
+}
+long_updates() { # how many updates had ten lines ahead or more; the last one of a song has fewer
+  cat "$DATA"/Documents/diagnostics*.log 2>/dev/null | grep -c "ACTIVITY update .* [0-9][0-9] lines ahead"
+}
+
+CARD=; WITH=0; ALONE=0
 for _ in $(seq 60); do sleep 3; NOW=$(shot external car); changed "$BEFORE" "$NOW" && CARD="$NOW" && break; done
-# A song brings a line every four seconds, and a slow Mac draws some of them late.
-LINES=0
 if [ -n "$CARD" ]; then
   say "the card is on the dashboard"
-  for _ in $(seq 60); do
-    sleep 3; LAST="$NOW"; NOW=$(shot external car)
-    changed "$LAST" "$NOW" && LINES=$((LINES + 1)) && [ "$LINES" -ge 5 ] && break
-  done
+  # A song brings a line every four seconds. A slow Mac takes half a minute to draw an update, and
+  # one overtaken by the next never shows, so there the card can stand still for a while.
+  follows 5 60 car; WITH=$LINES
+  # Right after one of those the card has half a minute of lines or more.
+  SENT=$(long_updates)
+  for _ in $(seq 120); do sleep 1; [ "$(long_updates)" -gt "$SENT" ] && break; done
+  say "Lyricar sent the next lines and is closed now"
+  xcrun simctl terminate "$UDID" "$BUNDLE"
+  NOW=$(shot external alone)
+  follows 3 12 alone; ALONE=$LINES
 fi
 shot internal phone-locked >/dev/null
 cp "$DATA"/Documents/diagnostics*.log "$OUT"/ 2>/dev/null
 rm -f "$OUT/before.bmp" "$OUT/after.bmp"
 grep -aoE "carplay-dashboard: .*|Ensure content.*|\[Update Prediction\] (Attempt|Preparing).*" "$OUT/carplay.log"
 [ -n "$CARD" ] || fail "no card on the dashboard"
-[ "$LINES" -ge 5 ] || fail "the card came up and changed only $LINES times"
-say "the card follows the song"
+[ "$WITH" -ge 5 ] || fail "the card came up and changed only $WITH times"
+[ "$ALONE" -ge 3 ] || fail "with Lyricar closed the card changed only $ALONE times"
+say "the card follows the song, also by itself"

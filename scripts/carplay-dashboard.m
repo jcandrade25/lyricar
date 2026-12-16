@@ -1,5 +1,6 @@
 // Makes the Simulator's CarPlay behave like the one in a car. scripts/carplay-dashboard.sh
-// builds it and loads it into that one process; it is never part of the app.
+// builds it and loads it into CarPlay and into chronod, which has the card drawn; it is never
+// part of the app.
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
 #import <limits.h>
@@ -38,16 +39,43 @@ static void waitLonger(id self, SEL _cmd, double interval, double leeway, id que
     schedule(self, _cmd, interval == 10 ? 120 : interval, leeway, queue, handler);
 }
 
-// Another iOS may have changed a method: then it stays as it is, and the log says so.
+// 4. chronod ends a drawing that is not ready in ten seconds and starts over. An iPhone needs one or
+//    two for a card with its next lines, and that Mac often more than ten. Here they get two minutes.
+static void (*scheduleFor)(id, SEL, NSDate *, double, id, id);
+
+static void endLater(id self, SEL _cmd, NSDate *date, double leeway, id queue, id handler) {
+    BOOL drawing = [[self valueForKey:@"identifier"] hasPrefix:@"Session["];
+    scheduleFor(self, _cmd, drawing ? [date dateByAddingTimeInterval:110] : date, leeway, queue, handler);
+}
+
+// Another iOS may have changed a method: then it stays as it is, and the log says so. A while later,
+// because `log stream` misses what a process says as it starts.
+static NSMutableString *leftAlone;
+
+static void sayLater(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSLog(@"carplay-dashboard: loaded into %s%@", getprogname(), leftAlone ?: @"");
+    });
+}
+
 static IMP replace(Class owner, const char *name, const char *types, IMP with) {
     Method method = class_getInstanceMethod(owner, sel_registerName(name));
     const char *found = method ? method_getTypeEncoding(method) : "missing";
     if (strcmp(found, types) == 0) return method_setImplementation(method, with);
-    NSLog(@"carplay-dashboard: left %s alone, it is %s", name, found);
+    if (!leftAlone) leftAlone = [NSMutableString new];
+    [leftAlone appendFormat:@", left %s alone, it is %s", name, found];
     return NULL;
 }
 
+static void startInChronod(void) {
+    dlopen("/System/Library/PrivateFrameworks/BaseBoard.framework/BaseBoard", RTLD_NOW);
+    scheduleFor = (void *)replace(objc_getClass("BSWallclockTimer"),
+                                  "scheduleForDate:leewayInterval:queue:handler:", "v48@0:8@16d24@32@?40", (IMP)endLater);
+    sayLater();
+}
+
 __attribute__((constructor)) static void start(void) {
+    if (strcmp(getprogname(), "chronod") == 0) return startInChronod();
     if (strcmp(getprogname(), "CarPlay") != 0) return;
     dlopen("/System/Library/PrivateFrameworks/GeoServices.framework/GeoServices", RTLD_NOW);
     dlopen("/System/Library/PrivateFrameworks/DashBoard.framework/DashBoard", RTLD_NOW);
@@ -63,5 +91,5 @@ __attribute__((constructor)) static void start(void) {
                             "_scoreFor:minValue:maxValue:", "q40@0:8d16d24d32", (IMP)scoreLikeAnIPhone);
     schedule = (void *)replace(objc_getClass("BSAbsoluteMachTimer"),
                                "scheduleWithFireInterval:leewayInterval:queue:handler:", "v48@0:8d16d24@32@?40", (IMP)waitLonger);
-    NSLog(@"carplay-dashboard: loaded");
+    sayLater();
 }
